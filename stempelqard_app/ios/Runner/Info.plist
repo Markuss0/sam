@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>StempelQaRd</string>
+	<string>SAM</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,9 +25,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NFCReaderUsageDescription</key>
-	<string>StempelQaRd liest NFC-Stempel, wenn die App geoeffnet ist.</string>
+	<string>SAM liest NFC-Stempel, wenn die App geoeffnet ist.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>StempelQaRd nutzt die Kamera zum Scannen von Rechnungen.</string>
+	<string>SAM nutzt die Kamera zum Scannen von Rechnungen.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

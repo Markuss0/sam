@@ -68,9 +68,7 @@ class StampCardTile extends StatelessWidget {
                       ),
                     ),
                     Icon(
-                      card.isFavorite
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
+                      Icons.chevron_right_rounded,
                       color: card.foregroundColor,
                     ),
                   ],

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
+import '../models/merchant.dart';
 import '../models/nfc_tag_scan.dart';
 import '../models/receipt.dart';
 import '../models/stamp_card.dart';
@@ -30,6 +31,7 @@ class StempelqardState extends ChangeNotifier {
 
   AppUser? user;
   List<StampCard> stampCards = const [];
+  List<Merchant> merchants = const [];
   NfcListenStatus nfcStatus = NfcListenStatus.stopped;
   String nfcMessage = 'NFC startet';
   String? lastActivity;
@@ -45,6 +47,7 @@ class StempelqardState extends ChangeNotifier {
     ]);
     user = results[0] as AppUser;
     stampCards = results[1] as List<StampCard>;
+    merchants = results[2] as List<Merchant>;
     isLoading = false;
     notifyListeners();
     await startNfc();

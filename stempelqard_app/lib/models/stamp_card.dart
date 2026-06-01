@@ -12,7 +12,6 @@ class StampCard {
     required this.backgroundColor,
     required this.foregroundColor,
     required this.icon,
-    this.isFavorite = false,
     this.points = 0,
   });
 
@@ -26,7 +25,6 @@ class StampCard {
   final Color backgroundColor;
   final Color foregroundColor;
   final IconData icon;
-  final bool isFavorite;
   final int points;
 
   bool get isComplete => stampCount >= stampGoal;
@@ -42,7 +40,6 @@ class StampCard {
     Color? backgroundColor,
     Color? foregroundColor,
     IconData? icon,
-    bool? isFavorite,
     int? points,
   }) {
     return StampCard(
@@ -56,7 +53,6 @@ class StampCard {
       backgroundColor: backgroundColor ?? this.backgroundColor,
       foregroundColor: foregroundColor ?? this.foregroundColor,
       icon: icon ?? this.icon,
-      isFavorite: isFavorite ?? this.isFavorite,
       points: points ?? this.points,
     );
   }

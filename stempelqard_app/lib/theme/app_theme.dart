@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
-const appInk = Color(0xFF202124);
-const appSurface = Color(0xFFF6F3EF);
-const appPaper = Color(0xFFFFFFFF);
-const appCoral = Color(0xFFE85D50);
+const appInk = Color(0xFF2A2410);
+const appSurface = Color(0xFFFFF7D6);
+const appPaper = Color(0xFFFFFCF2);
+const appCoral = Color(0xFFFFB534);
 const appMint = Color(0xFF2BAE8A);
-const appGold = Color(0xFFC89B3C);
+const appGold = Color(0xFFD18B00);
 const appSky = Color(0xFF3F88C5);
 
 ThemeData buildAppTheme() {
   final scheme = ColorScheme.fromSeed(
-    seedColor: appCoral,
+    seedColor: appGold,
     brightness: Brightness.light,
     surface: appSurface,
   );

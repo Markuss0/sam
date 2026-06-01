@@ -289,7 +289,10 @@ class _ReviewView extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    leading: const Icon(Icons.stars_rounded, color: appGold),
+                    leading: const Icon(
+                      Icons.local_activity_rounded,
+                      color: appGold,
+                    ),
                     title: Text(item.name),
                     subtitle: Text('${item.quantity} x'),
                     trailing: Text(item.totalPrice.toStringAsFixed(2)),

@@ -20,7 +20,6 @@ class StampCardService {
         backgroundColor: appCoral,
         foregroundColor: Colors.white,
         icon: Icons.local_cafe_rounded,
-        isFavorite: true,
       ),
       StampCard(
         id: 'marktbar-lunch',
@@ -207,7 +206,7 @@ class StampCardService {
     if (normalized.contains('burger') || normalized.contains('menue')) {
       return Icons.lunch_dining_rounded;
     }
-    return Icons.stars_rounded;
+    return Icons.local_activity_rounded;
   }
 
   String _merchantName(String merchantId) {

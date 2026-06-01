@@ -43,7 +43,7 @@ class _StempelqardAppState extends State<StempelqardApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'StempelQaRd',
+      title: 'SAM',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       home: HomeScreen(appState: appState),

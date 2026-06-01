@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../models/receipt.dart';
+import '../models/stamp_card.dart';
 import '../services/nfc_scanner_service.dart';
 import '../state/stempelqard_state.dart';
 import '../theme/app_theme.dart';
 import 'bill_scanner_screen.dart';
+import 'map_screen.dart';
 import 'stamp_card_detail_screen.dart';
 import 'widgets/nfc_status_pill.dart';
 import 'widgets/stamp_card_tile.dart';
@@ -19,6 +21,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  int _selectedTab = 0;
+
   @override
   void initState() {
     super.initState();
@@ -87,48 +91,96 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final state = widget.appState;
         return Scaffold(
           body: SafeArea(
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: _Header(
-                    displayName: state.user?.displayName ?? '',
-                    status: state.nfcStatus,
-                    statusText: state.nfcMessage,
-                    lastActivity: state.lastActivity,
-                  ),
-                ),
-                if (state.isLoading)
-                  const SliverFillRemaining(
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-                    sliver: SliverList.separated(
-                      itemBuilder: (context, index) {
-                        final card = state.stampCards[index];
-                        return StampCardTile(
-                          card: card,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder:
-                                    (_) => StampCardDetailScreen(card: card),
-                              ),
-                            );
-                          },
+            child:
+                _selectedTab == 0
+                    ? _CardsTab(
+                      state: state,
+                      onCardTap: (card) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => StampCardDetailScreen(card: card),
+                          ),
                         );
                       },
-                      separatorBuilder: (_, __) => const SizedBox(height: 14),
-                      itemCount: state.stampCards.length,
-                    ),
-                  ),
-              ],
-            ),
+                    )
+                    : _MapTab(state: state),
           ),
-          bottomNavigationBar: _BottomNav(onCameraTap: _openBillScanner),
+          bottomNavigationBar: _BottomNav(
+            selectedTab: _selectedTab,
+            onTabSelected: (index) => setState(() => _selectedTab = index),
+            onCameraTap: _openBillScanner,
+          ),
         );
       },
+    );
+  }
+}
+
+class _CardsTab extends StatelessWidget {
+  const _CardsTab({required this.state, required this.onCardTap});
+
+  final StempelqardState state;
+  final ValueChanged<StampCard> onCardTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: _Header(
+            displayName: state.user?.displayName ?? '',
+            status: state.nfcStatus,
+            statusText: state.nfcMessage,
+            lastActivity: state.lastActivity,
+            title: 'Stempelkarten',
+            showSort: true,
+          ),
+        ),
+        if (state.isLoading)
+          const SliverFillRemaining(
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+            sliver: SliverList.separated(
+              itemBuilder: (context, index) {
+                final card = state.stampCards[index];
+                return StampCardTile(card: card, onTap: () => onCardTap(card));
+              },
+              separatorBuilder: (_, __) => const SizedBox(height: 14),
+              itemCount: state.stampCards.length,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MapTab extends StatelessWidget {
+  const _MapTab({required this.state});
+
+  final StempelqardState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _Header(
+          displayName: state.user?.displayName ?? '',
+          status: state.nfcStatus,
+          statusText: state.nfcMessage,
+          lastActivity: state.lastActivity,
+          title: 'Karte',
+          showSort: false,
+        ),
+        Expanded(
+          child:
+              state.isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : MapScreen(merchants: state.merchants),
+        ),
+      ],
     );
   }
 }
@@ -139,12 +191,16 @@ class _Header extends StatelessWidget {
     required this.status,
     required this.statusText,
     required this.lastActivity,
+    required this.title,
+    required this.showSort,
   });
 
   final String displayName;
   final NfcListenStatus status;
   final String statusText;
   final String? lastActivity;
+  final String title;
+  final bool showSort;
 
   @override
   Widget build(BuildContext context) {
@@ -157,7 +213,7 @@ class _Header extends StatelessWidget {
             children: [
               const Expanded(
                 child: Text(
-                  'StempelQaRd',
+                  'SAM',
                   style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
@@ -198,18 +254,19 @@ class _Header extends StatelessWidget {
           Row(
             children: [
               Text(
-                'Stempelkarten',
+                title,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                   color: appInk,
                 ),
               ),
               const Spacer(),
-              IconButton(
-                onPressed: () {},
-                tooltip: 'Sortieren',
-                icon: const Icon(Icons.tune_rounded),
-              ),
+              if (showSort)
+                IconButton(
+                  onPressed: () {},
+                  tooltip: 'Sortieren',
+                  icon: const Icon(Icons.tune_rounded),
+                ),
             ],
           ),
         ],
@@ -219,8 +276,14 @@ class _Header extends StatelessWidget {
 }
 
 class _BottomNav extends StatelessWidget {
-  const _BottomNav({required this.onCameraTap});
+  const _BottomNav({
+    required this.selectedTab,
+    required this.onTabSelected,
+    required this.onCameraTap,
+  });
 
+  final int selectedTab;
+  final ValueChanged<int> onTabSelected;
   final VoidCallback onCameraTap;
 
   @override
@@ -237,8 +300,11 @@ class _BottomNav extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _NavItem(icon: Icons.grid_view_rounded, selected: true),
-            _NavItem(icon: Icons.favorite_border_rounded),
+            _NavItem(
+              icon: Icons.grid_view_rounded,
+              selected: selectedTab == 0,
+              onPressed: () => onTabSelected(0),
+            ),
             IconButton.filled(
               onPressed: onCameraTap,
               tooltip: 'Rechnung scannen',
@@ -249,8 +315,11 @@ class _BottomNav extends StatelessWidget {
               ),
               icon: const Icon(Icons.photo_camera_rounded),
             ),
-            _NavItem(icon: Icons.place_outlined),
-            _NavItem(icon: Icons.person_outline_rounded),
+            _NavItem(
+              icon: Icons.map_rounded,
+              selected: selectedTab == 1,
+              onPressed: () => onTabSelected(1),
+            ),
           ],
         ),
       ),
@@ -259,15 +328,20 @@ class _BottomNav extends StatelessWidget {
 }
 
 class _NavItem extends StatelessWidget {
-  const _NavItem({required this.icon, this.selected = false});
+  const _NavItem({
+    required this.icon,
+    required this.onPressed,
+    this.selected = false,
+  });
 
   final IconData icon;
+  final VoidCallback onPressed;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      onPressed: () {},
+      onPressed: onPressed,
       style: IconButton.styleFrom(
         foregroundColor: selected ? appCoral : appInk.withValues(alpha: 0.52),
         fixedSize: const Size.square(46),
