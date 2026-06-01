@@ -128,7 +128,6 @@ class _CardsTab extends StatelessWidget {
       slivers: [
         SliverToBoxAdapter(
           child: _Header(
-            displayName: state.user?.displayName ?? '',
             status: state.nfcStatus,
             statusText: state.nfcMessage,
             lastActivity: state.lastActivity,
@@ -167,7 +166,6 @@ class _MapTab extends StatelessWidget {
     return Column(
       children: [
         _Header(
-          displayName: state.user?.displayName ?? '',
           status: state.nfcStatus,
           statusText: state.nfcMessage,
           lastActivity: state.lastActivity,
@@ -187,7 +185,6 @@ class _MapTab extends StatelessWidget {
 
 class _Header extends StatelessWidget {
   const _Header({
-    required this.displayName,
     required this.status,
     required this.statusText,
     required this.lastActivity,
@@ -195,7 +192,6 @@ class _Header extends StatelessWidget {
     required this.showSort,
   });
 
-  final String displayName;
   final NfcListenStatus status;
   final String statusText;
   final String? lastActivity;
@@ -233,12 +229,6 @@ class _Header extends StatelessWidget {
           Row(
             children: [
               Expanded(child: NfcStatusPill(status: status, text: statusText)),
-              const SizedBox(width: 10),
-              if (displayName.isNotEmpty)
-                Text(
-                  displayName,
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
             ],
           ),
           if (lastActivity != null) ...[
