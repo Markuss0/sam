@@ -14,9 +14,9 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'demo@sam.local');
-  final _passwordController = TextEditingController(text: 'sam-demo-password');
-  final _displayNameController = TextEditingController(text: 'Sam');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _displayNameController = TextEditingController();
   bool _registerMode = false;
   bool _obscurePassword = true;
 
@@ -55,16 +55,6 @@ class _LoginScreenState extends State<LoginScreen> {
         context,
       ).showSnackBar(SnackBar(content: Text(error)));
     }
-  }
-
-  Future<void> _demoLogin() async {
-    _emailController.text = 'demo@sam.local';
-    _passwordController.text = 'sam-demo-password';
-    _displayNameController.text = 'Sam';
-    if (_registerMode) {
-      setState(() => _registerMode = false);
-    }
-    await _submit();
   }
 
   @override
@@ -197,11 +187,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ? 'Ich habe schon ein Konto'
                                 : 'Neues Konto erstellen',
                           ),
-                        ),
-                        TextButton.icon(
-                          onPressed: busy ? null : _demoLogin,
-                          icon: const Icon(Icons.bolt_rounded),
-                          label: const Text('Demo Login'),
                         ),
                       ],
                     ),
