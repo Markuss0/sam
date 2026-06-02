@@ -166,12 +166,33 @@ CREATE TABLE IF NOT EXISTS nfc_scan_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   nfc_tag_id UUID REFERENCES nfc_tags(id) ON DELETE SET NULL,
+  tag_uid TEXT,
   payload TEXT NOT NULL,
   nonce TEXT,
   status TEXT NOT NULL CHECK (status IN ('accepted', 'rejected')),
   reason TEXT,
+  ip_address TEXT,
+  user_agent TEXT,
+  suspicious BOOLEAN NOT NULL DEFAULT false,
+  risk_score INTEGER NOT NULL DEFAULT 0,
+  risk_reasons TEXT[] NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE nfc_scan_logs ADD COLUMN IF NOT EXISTS tag_uid TEXT;
+ALTER TABLE nfc_scan_logs ADD COLUMN IF NOT EXISTS ip_address TEXT;
+ALTER TABLE nfc_scan_logs ADD COLUMN IF NOT EXISTS user_agent TEXT;
+ALTER TABLE nfc_scan_logs ADD COLUMN IF NOT EXISTS suspicious BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE nfc_scan_logs ADD COLUMN IF NOT EXISTS risk_score INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE nfc_scan_logs ADD COLUMN IF NOT EXISTS risk_reasons TEXT[] NOT NULL DEFAULT '{}';
+
+DO $$
+BEGIN
+  ALTER TABLE nfc_scan_logs
+    ADD CONSTRAINT nfc_scan_logs_risk_score_check
+    CHECK (risk_score >= 0 AND risk_score <= 100);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS nfc_scan_logs_user_tag_nonce_unique
   ON nfc_scan_logs(user_id, nfc_tag_id, nonce)
@@ -227,6 +248,12 @@ CREATE INDEX IF NOT EXISTS receipts_user_ocr_hash_idx ON receipts(user_id, ocr_h
 CREATE INDEX IF NOT EXISTS receipts_user_merchant_scanned_idx ON receipts(user_id, merchant_id, scanned_at);
 CREATE INDEX IF NOT EXISTS receipts_user_bill_number_idx ON receipts(user_id, bill_number);
 CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_id_idx ON nfc_scan_logs(user_id);
+CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_created_idx ON nfc_scan_logs(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS nfc_scan_logs_ip_created_idx ON nfc_scan_logs(ip_address, created_at DESC);
+CREATE INDEX IF NOT EXISTS nfc_scan_logs_tag_created_idx ON nfc_scan_logs(nfc_tag_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS nfc_scan_logs_suspicious_idx
+  ON nfc_scan_logs(created_at DESC)
+  WHERE suspicious = true;
 CREATE INDEX IF NOT EXISTS nfc_tags_merchant_id_idx ON nfc_tags(merchant_id);
 CREATE INDEX IF NOT EXISTS nfc_tags_station_id_idx ON nfc_tags(station_id);
 CREATE INDEX IF NOT EXISTS nfc_tags_product_id_idx ON nfc_tags(product_id);
