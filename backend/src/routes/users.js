@@ -14,6 +14,7 @@ usersRouter.get('/me', requireAuth, async (req, res, next) => {
         id: req.user.id,
         email: req.user.email,
         displayName: profile.displayName,
+        status: req.user.status,
         createdAt: req.user.created_at,
         profile,
       },

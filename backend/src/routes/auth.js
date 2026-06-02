@@ -225,6 +225,17 @@ authRouter.post('/google', async (req, res, next) => {
   }
 });
 
+authRouter.post('/session', requireAuth, async (req, res, next) => {
+  try {
+    const profile = await ensureUserProfile(pool, req.user);
+    const header = req.get('authorization') ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    res.json({ user: publicUser(req.user, profile), token });
+  } catch (error) {
+    next(error);
+  }
+});
+
 authRouter.get('/me', requireAuth, async (req, res, next) => {
   try {
     const profile = await ensureUserProfile(pool, req.user);

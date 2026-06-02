@@ -37,9 +37,8 @@ class AuthService {
 
     _apiClient.setToken(token);
     try {
-      final response = await _apiClient.get('/auth/me');
-      final user = AppUser.fromJson(response['user'] as Map<String, dynamic>);
-      return AuthSession(user: user, token: token);
+      final response = await _apiClient.post('/auth/session');
+      return _saveSession(response);
     } on ApiException {
       await logout();
       return null;
