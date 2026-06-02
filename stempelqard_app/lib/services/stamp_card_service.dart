@@ -101,6 +101,33 @@ class StampCardService {
     return StampApplyResult(cards: cards, results: results);
   }
 
+  Future<StampApplyResult> redeemStampCard({
+    required List<StampCard> currentCards,
+    required StampCard card,
+  }) async {
+    final response = await _apiClient.post('/stamp-cards/${card.id}/redeem');
+    final updated = _cardFromBackend(
+      response['stampCard'] as Map<String, dynamic>,
+    );
+    final cards = [...currentCards];
+    final index = cards.indexWhere((item) => item.id == updated.id);
+    if (index == -1) {
+      cards.insert(0, updated);
+    } else {
+      cards[index] = updated;
+    }
+    return StampApplyResult(
+      cards: cards,
+      results: [
+        StampResult(
+          card: updated,
+          addedStamps: 0,
+          message: '${updated.productName}: Karte eingeloest',
+        ),
+      ],
+    );
+  }
+
   StampApplyResult _mergeSingleCard({
     required List<StampCard> currentCards,
     required StampCard updated,
@@ -139,6 +166,7 @@ class StampCardService {
       merchantName: merchant['name'] as String,
       productName: productName,
       description: 'Automatisch vom Backend verwaltet.',
+      status: json['status'] as String? ?? 'active',
       stampCount: json['stampCount'] as int,
       stampGoal: json['stampGoal'] as int,
       backgroundColor: color,

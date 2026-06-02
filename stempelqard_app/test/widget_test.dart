@@ -11,6 +11,7 @@ void main() {
       merchantName: 'Kaffeeplatz',
       productName: 'Cappuccino',
       description: 'Test',
+      status: 'active',
       stampCount: 4,
       stampGoal: 10,
       backgroundColor: Colors.red,

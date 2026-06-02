@@ -49,10 +49,15 @@ export async function applyStamp({
   sourceId = null,
   amount = 1,
 }) {
+  if (amount <= 0) {
+    throw new ApiError(400, 'Stempelanzahl muss groesser als 0 sein.');
+  }
+
   const productResult = await client.query(
     `
-      SELECT p.id, p.stamp_goal, p.name AS product_name,
-             m.id AS merchant_id, m.name AS merchant_name
+      SELECT
+        p.id, p.slug AS product_slug, p.stamp_goal, p.name AS product_name,
+        m.id AS merchant_id, m.slug AS merchant_slug, m.name AS merchant_name
       FROM products p
       JOIN merchants m ON m.id = p.merchant_id
       WHERE p.id = $1 AND p.merchant_id = $2 AND p.active = true AND m.active = true
@@ -64,18 +69,32 @@ export async function applyStamp({
   }
 
   const product = productResult.rows[0];
-  const cardResult = await client.query(
+
+  const activeCardResult = await client.query(
     `
-      INSERT INTO stamp_cards (user_id, merchant_id, product_id, stamp_count, stamp_goal, status)
-      VALUES ($1, $2, $3, 0, $4, 'active')
-      ON CONFLICT (user_id, product_id, status)
-      DO UPDATE SET updated_at = now()
-      RETURNING id, stamp_count, stamp_goal, status
+      SELECT id, stamp_count, stamp_goal, status
+      FROM stamp_cards
+      WHERE user_id = $1 AND product_id = $2 AND status = 'active'
+      FOR UPDATE
     `,
-    [userId, merchantId, productId, product.stamp_goal],
+    [userId, productId],
   );
 
-  const card = cardResult.rows[0];
+  const card =
+    activeCardResult.rows[0] ??
+    (
+      await client.query(
+        `
+          INSERT INTO stamp_cards (
+            user_id, merchant_id, product_id, stamp_count, stamp_goal, status
+          )
+          VALUES ($1, $2, $3, 0, $4, 'active')
+          RETURNING id, stamp_count, stamp_goal, status
+        `,
+        [userId, merchantId, productId, product.stamp_goal],
+      )
+    ).rows[0];
+
   const nextCount = Math.min(card.stamp_count + amount, card.stamp_goal);
   const nextStatus = nextCount >= card.stamp_goal ? 'complete' : 'active';
 
@@ -86,16 +105,18 @@ export async function applyStamp({
       WHERE id = $1
       RETURNING
         id, stamp_count, stamp_goal, status, created_at, updated_at,
-        $4::uuid AS merchant_id, $5::text AS merchant_name,
-        $6::uuid AS product_id, $7::text AS product_name
+        $4::uuid AS merchant_id, $5::text AS merchant_slug, $6::text AS merchant_name,
+        $7::uuid AS product_id, $8::text AS product_slug, $9::text AS product_name
     `,
     [
       card.id,
       nextCount,
       nextStatus,
       product.merchant_id,
+      product.merchant_slug,
       product.merchant_name,
       product.id,
+      product.product_slug,
       product.product_name,
     ],
   );
@@ -110,8 +131,6 @@ export async function applyStamp({
   );
 
   const updatedCard = updatedResult.rows[0];
-  updatedCard.merchant_slug = null;
-  updatedCard.product_slug = null;
 
   return {
     stamp: stampResult.rows[0],

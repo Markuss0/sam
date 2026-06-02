@@ -91,6 +91,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return '$itemCount Karten aktualisiert';
   }
 
+  Future<void> _redeemCard(StampCard card) async {
+    try {
+      final result = await widget.appState.redeemStampCard(card);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(result.results.first.message)));
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -106,7 +125,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       onCardTap: (card) {
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => StampCardDetailScreen(card: card),
+                            builder:
+                                (_) => StampCardDetailScreen(
+                                  card: card,
+                                  onRedeem: _redeemCard,
+                                ),
                           ),
                         );
                       },

@@ -12,16 +12,17 @@ class MapScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final center =
-        merchants.isEmpty
-            ? const LatLng(48.2082, 16.3738)
-            : LatLng(merchants.first.latitude, merchants.first.longitude);
+    final mapMerchants = merchants
+        .where((merchant) => merchant.latitude != 0 && merchant.longitude != 0)
+        .toList(growable: false);
+    final center = _centerFor(mapMerchants);
+    final zoom = mapMerchants.length <= 2 ? 12.5 : 7.2;
 
     return Column(
       children: [
         Expanded(
           child: FlutterMap(
-            options: MapOptions(initialCenter: center, initialZoom: 13),
+            options: MapOptions(initialCenter: center, initialZoom: zoom),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -29,7 +30,7 @@ class MapScreen extends StatelessWidget {
               ),
               MarkerLayer(
                 markers:
-                    merchants.map((merchant) {
+                    mapMerchants.map((merchant) {
                       return Marker(
                         point: LatLng(merchant.latitude, merchant.longitude),
                         width: 54,
@@ -45,7 +46,7 @@ class MapScreen extends StatelessWidget {
           color: appPaper,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
           child: SizedBox(
-            height: 104,
+            height: 126,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemBuilder: (context, index) {
@@ -59,6 +60,23 @@ class MapScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  LatLng _centerFor(List<Merchant> merchants) {
+    if (merchants.isEmpty) {
+      return const LatLng(47.6965, 15.8122);
+    }
+
+    final latitude = merchants.fold<double>(
+      0,
+      (sum, merchant) => sum + merchant.latitude,
+    );
+    final longitude = merchants.fold<double>(
+      0,
+      (sum, merchant) => sum + merchant.longitude,
+    );
+
+    return LatLng(latitude / merchants.length, longitude / merchants.length);
   }
 }
 
@@ -140,11 +158,38 @@ class _MerchantChip extends StatelessWidget {
                     color: appInk.withValues(alpha: 0.68),
                   ),
                 ),
+                if (merchant.products.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _rewardText(merchant),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: appCoral,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  String _rewardText(Merchant merchant) {
+    for (final product in merchant.products) {
+      for (final reward in product.rewards) {
+        if (reward.active) {
+          return '${reward.requiredStamps} Stempel: ${reward.title}';
+        }
+      }
+    }
+
+    final productNames = merchant.products
+        .map((product) => product.name)
+        .join(', ');
+    return productNames;
   }
 }

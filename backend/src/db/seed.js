@@ -12,8 +12,24 @@ const merchants = [
     latitude: 48.2006,
     longitude: 16.3501,
     products: [
-      { slug: 'cappuccino', name: 'Cappuccino', stampGoal: 10 },
-      { slug: 'espresso', name: 'Espresso', stampGoal: 10 },
+      {
+        slug: 'cappuccino',
+        name: 'Cappuccino',
+        stampGoal: 10,
+        reward: {
+          title: 'Gratis Cappuccino',
+          description: 'Nach 10 Stempeln geht der naechste Cappuccino aufs Haus.',
+        },
+      },
+      {
+        slug: 'espresso',
+        name: 'Espresso',
+        stampGoal: 10,
+        reward: {
+          title: 'Gratis Espresso',
+          description: 'Der 11. Espresso ist kostenlos.',
+        },
+      },
     ],
   },
   {
@@ -23,7 +39,17 @@ const merchants = [
     city: 'Wien',
     latitude: 48.1962,
     longitude: 16.3608,
-    products: [{ slug: 'mittagsmenue', name: 'Mittagsmenue', stampGoal: 8 }],
+    products: [
+      {
+        slug: 'mittagsmenue',
+        name: 'Mittagsmenue',
+        stampGoal: 8,
+        reward: {
+          title: 'Gratis Mittagsmenue',
+          description: 'Ein Mittagsmenue gratis nach 8 Besuchen.',
+        },
+      },
+    ],
   },
   {
     slug: 'baecker27',
@@ -32,17 +58,121 @@ const merchants = [
     city: 'Wien',
     latitude: 48.2038,
     longitude: 16.3923,
-    products: [{ slug: 'croissant', name: 'Croissant', stampGoal: 6 }],
+    products: [
+      {
+        slug: 'croissant',
+        name: 'Croissant',
+        stampGoal: 6,
+        reward: {
+          title: 'Gratis Croissant',
+          description: 'Nach 6 Stempeln gibt es ein Croissant gratis.',
+        },
+      },
+    ],
+  },
+  {
+    slug: 'mur-kaffee',
+    name: 'Mur Kaffee',
+    address: 'Lendplatz 12',
+    city: 'Graz',
+    latitude: 47.0731,
+    longitude: 15.4317,
+    products: [
+      {
+        slug: 'flat-white',
+        name: 'Flat White',
+        stampGoal: 9,
+        reward: {
+          title: 'Flat White gratis',
+          description: 'Der 10. Flat White ist kostenlos.',
+        },
+      },
+      {
+        slug: 'eiskaffee',
+        name: 'Eiskaffee',
+        stampGoal: 7,
+        reward: {
+          title: 'Sommer-Bonus',
+          description: 'Nach 7 Eiskaffees gibt es einen Eiskaffee gratis.',
+        },
+      },
+    ],
+  },
+  {
+    slug: 'schlossberg-bistro',
+    name: 'Schlossberg Bistro',
+    address: 'Sackstrasse 18',
+    city: 'Graz',
+    latitude: 47.0714,
+    longitude: 15.4386,
+    products: [
+      {
+        slug: 'lunch-bowl',
+        name: 'Lunch Bowl',
+        stampGoal: 8,
+        reward: {
+          title: 'Gratis Lunch Bowl',
+          description: 'Eine Lunch Bowl gratis nach 8 Stempeln.',
+        },
+      },
+    ],
+  },
+  {
+    slug: 'thermen-baeckerei',
+    name: 'Thermen Baeckerei',
+    address: 'Hauptplatz 7',
+    city: 'Fuerstenfeld',
+    latitude: 47.0514,
+    longitude: 16.0790,
+    products: [
+      {
+        slug: 'kaffee-und-kipferl',
+        name: 'Kaffee und Kipferl',
+        stampGoal: 6,
+        reward: {
+          title: 'Fruehstueck gratis',
+          description: 'Nach 6 Stempeln gibt es Kaffee und Kipferl gratis.',
+        },
+      },
+    ],
+  },
+  {
+    slug: 'loipersdorf-snack',
+    name: 'Loipersdorf Snack',
+    address: 'Thermenstrasse 14',
+    city: 'Fuerstenfeld',
+    latitude: 47.0107,
+    longitude: 16.1075,
+    products: [
+      {
+        slug: 'smoothie',
+        name: 'Smoothie',
+        stampGoal: 5,
+        reward: {
+          title: 'Gratis Smoothie',
+          description: 'Der 6. Smoothie ist gratis.',
+        },
+      },
+      {
+        slug: 'salatbox',
+        name: 'Salatbox',
+        stampGoal: 8,
+        reward: {
+          title: 'Salatbox Bonus',
+          description: 'Nach 8 Salatboxen bekommst du eine Salatbox gratis.',
+        },
+      },
+    ],
   },
 ];
 
 async function upsertMerchant(client, merchant) {
   const merchantResult = await client.query(
     `
-      INSERT INTO merchants (slug, name)
-      VALUES ($1, $2)
+      INSERT INTO merchants (slug, name, active)
+      VALUES ($1, $2, true)
       ON CONFLICT (slug)
-      DO UPDATE SET name = EXCLUDED.name, updated_at = now()
+      DO UPDATE SET name = EXCLUDED.name, active = true, updated_at = now()
       RETURNING id
     `,
     [merchant.slug, merchant.name],
@@ -50,10 +180,14 @@ async function upsertMerchant(client, merchant) {
   const merchantId = merchantResult.rows[0].id;
 
   await client.query(
+    'UPDATE merchant_locations SET active = false WHERE merchant_id = $1',
+    [merchantId],
+  );
+
+  await client.query(
     `
       INSERT INTO merchant_locations (merchant_id, address, city, latitude, longitude)
       VALUES ($1, $2, $3, $4, $5)
-      ON CONFLICT DO NOTHING
     `,
     [
       merchantId,
@@ -67,14 +201,42 @@ async function upsertMerchant(client, merchant) {
   for (const product of merchant.products) {
     const productResult = await client.query(
       `
-        INSERT INTO products (merchant_id, slug, name, stamp_goal)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO products (merchant_id, slug, name, stamp_goal, active)
+        VALUES ($1, $2, $3, $4, true)
         ON CONFLICT (merchant_id, slug)
-        DO UPDATE SET name = EXCLUDED.name, stamp_goal = EXCLUDED.stamp_goal, updated_at = now()
-        RETURNING id
+        DO UPDATE SET
+          name = EXCLUDED.name,
+          stamp_goal = EXCLUDED.stamp_goal,
+          active = true,
+          updated_at = now()
+        RETURNING id, stamp_goal
       `,
       [merchantId, product.slug, product.name, product.stampGoal],
     );
+    const productId = productResult.rows[0].id;
+
+    if (product.reward) {
+      await client.query(
+        `
+          INSERT INTO product_rewards (
+            product_id, title, description, required_stamps, active
+          )
+          VALUES ($1, $2, $3, $4, true)
+          ON CONFLICT (product_id, required_stamps)
+          DO UPDATE SET
+            title = EXCLUDED.title,
+            description = EXCLUDED.description,
+            active = true,
+            updated_at = now()
+        `,
+        [
+          productId,
+          product.reward.title,
+          product.reward.description,
+          product.stampGoal,
+        ],
+      );
+    }
 
     await client.query(
       `
@@ -83,7 +245,7 @@ async function upsertMerchant(client, merchant) {
         ON CONFLICT (tag_uid)
         DO UPDATE SET merchant_id = EXCLUDED.merchant_id, product_id = EXCLUDED.product_id, updated_at = now()
       `,
-      [`demo-${merchant.slug}-${product.slug}`, merchantId, productResult.rows[0].id],
+      [`demo-${merchant.slug}-${product.slug}`, merchantId, productId],
     );
   }
 }

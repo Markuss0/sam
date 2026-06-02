@@ -4,9 +4,14 @@ import '../models/stamp_card.dart';
 import '../theme/app_theme.dart';
 
 class StampCardDetailScreen extends StatelessWidget {
-  const StampCardDetailScreen({super.key, required this.card});
+  const StampCardDetailScreen({
+    super.key,
+    required this.card,
+    required this.onRedeem,
+  });
 
   final StampCard card;
+  final Future<void> Function(StampCard card) onRedeem;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +83,15 @@ class StampCardDetailScreen extends StatelessWidget {
                 width: double.infinity,
                 height: 52,
                 child: FilledButton.icon(
-                  onPressed: card.isComplete ? () {} : null,
+                  onPressed:
+                      card.canRedeem
+                          ? () async {
+                            await onRedeem(card);
+                            if (context.mounted) {
+                              Navigator.of(context).pop();
+                            }
+                          }
+                          : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: appInk,
                     foregroundColor: Colors.white,
@@ -90,7 +103,7 @@ class StampCardDetailScreen extends StatelessWidget {
                     ),
                   ),
                   icon: const Icon(Icons.redeem_rounded),
-                  label: const Text('Einloesen'),
+                  label: Text(card.isRedeemed ? 'Eingeloest' : 'Einloesen'),
                 ),
               ),
             ],

@@ -7,6 +7,7 @@ class StampCard {
     required this.merchantName,
     required this.productName,
     required this.description,
+    required this.status,
     required this.stampCount,
     required this.stampGoal,
     required this.backgroundColor,
@@ -20,6 +21,7 @@ class StampCard {
   final String merchantName;
   final String productName;
   final String description;
+  final String status;
   final int stampCount;
   final int stampGoal;
   final Color backgroundColor;
@@ -27,7 +29,9 @@ class StampCard {
   final IconData icon;
   final int points;
 
-  bool get isComplete => stampCount >= stampGoal;
+  bool get isComplete => status == 'complete' || stampCount >= stampGoal;
+  bool get isRedeemed => status == 'redeemed';
+  bool get canRedeem => status == 'complete';
 
   StampCard copyWith({
     String? id,
@@ -35,6 +39,7 @@ class StampCard {
     String? merchantName,
     String? productName,
     String? description,
+    String? status,
     int? stampCount,
     int? stampGoal,
     Color? backgroundColor,
@@ -48,6 +53,7 @@ class StampCard {
       merchantName: merchantName ?? this.merchantName,
       productName: productName ?? this.productName,
       description: description ?? this.description,
+      status: status ?? this.status,
       stampCount: stampCount ?? this.stampCount,
       stampGoal: stampGoal ?? this.stampGoal,
       backgroundColor: backgroundColor ?? this.backgroundColor,

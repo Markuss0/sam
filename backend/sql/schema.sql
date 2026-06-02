@@ -63,6 +63,18 @@ CREATE TABLE IF NOT EXISTS products (
   UNIQUE (merchant_id, slug)
 );
 
+CREATE TABLE IF NOT EXISTS product_rewards (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  required_stamps INTEGER NOT NULL CHECK (required_stamps > 0),
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (product_id, required_stamps)
+);
+
 CREATE TABLE IF NOT EXISTS stamp_cards (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -72,9 +84,11 @@ CREATE TABLE IF NOT EXISTS stamp_cards (
   stamp_goal INTEGER NOT NULL CHECK (stamp_goal > 0),
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'complete', 'redeemed')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (user_id, product_id, status)
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE stamp_cards
+  DROP CONSTRAINT IF EXISTS stamp_cards_user_id_product_id_status_key;
 
 CREATE TABLE IF NOT EXISTS stamps (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -141,6 +155,10 @@ CREATE TABLE IF NOT EXISTS receipt_items (
 );
 
 CREATE INDEX IF NOT EXISTS stamp_cards_user_id_idx ON stamp_cards(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS stamp_cards_one_active_card_idx
+  ON stamp_cards(user_id, product_id)
+  WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS products_merchant_id_idx ON products(merchant_id);
+CREATE INDEX IF NOT EXISTS product_rewards_product_id_idx ON product_rewards(product_id);
 CREATE INDEX IF NOT EXISTS receipts_user_id_idx ON receipts(user_id);
 CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_id_idx ON nfc_scan_logs(user_id);

@@ -196,6 +196,17 @@ class StempelqardState extends ChangeNotifier {
     return result;
   }
 
+  Future<StampApplyResult> redeemStampCard(StampCard card) async {
+    final result = await stampCardService.redeemStampCard(
+      currentCards: stampCards,
+      card: card,
+    );
+    stampCards = result.cards;
+    lastActivity = _activityText(result);
+    notifyListeners();
+    return result;
+  }
+
   Future<void> _handleNfcScan(NfcTagScan scan) async {
     try {
       final result = await stampCardService.applyNfcStamp(
