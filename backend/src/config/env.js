@@ -9,6 +9,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16),
   JWT_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('*'),
+  GOOGLE_CLIENT_IDS: z.string().default(''),
 });
 
 export const env = envSchema.parse(process.env);

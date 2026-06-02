@@ -4,7 +4,7 @@ Node.js + PostgreSQL backend for SAM.
 
 ## What Is Included
 
-- Auth with email/password and JWT
+- Auth with email/password, Google login, and JWT
 - Users
 - Merchants, merchant locations, and products
 - Stamp cards and redeeming
@@ -34,6 +34,16 @@ The default `.env` points to the isolated local dev database:
 ```text
 DATABASE_URL=postgresql://sam@localhost:55432/sam_backend
 ```
+
+For Google login, set:
+
+```text
+GOOGLE_CLIENT_IDS=YOUR_WEB_OAUTH_CLIENT_ID.apps.googleusercontent.com
+```
+
+`GOOGLE_CLIENT_IDS` is a comma-separated list of Google OAuth client IDs that
+the backend accepts as ID-token audiences. For the Flutter app, use the Web OAuth
+client ID here and in the app `.env` as `GOOGLE_SERVER_CLIENT_ID`.
 
 Initialize the isolated Postgres database inside `C:\sam\backend\.postgres`:
 
@@ -76,6 +86,7 @@ password: sam-demo-password
 ```text
 POST /auth/register
 POST /auth/login
+POST /auth/google
 GET  /auth/me
 GET  /users/me
 GET  /merchants

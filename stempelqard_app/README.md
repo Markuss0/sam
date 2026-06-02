@@ -1,16 +1,35 @@
-# stempelqard_app
+# SAM App
 
-A new Flutter project.
+Flutter mobile app for SAM stamp cards, NFC scans, receipt OCR, map, and auth.
 
-## Getting Started
+## Environment
 
-This project is a starting point for a Flutter application.
+The app reads runtime settings from `.env`, which is bundled into the APK/IPA:
 
-A few resources to get you started if this is your first Flutter project:
+```text
+SAM_API_BASE_URL=http://YOUR_PC_LAN_IP:3000
+GOOGLE_CLIENT_ID=YOUR_IOS_OAUTH_CLIENT_ID.apps.googleusercontent.com
+GOOGLE_SERVER_CLIENT_ID=YOUR_WEB_OAUTH_CLIENT_ID.apps.googleusercontent.com
+```
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+`GOOGLE_SERVER_CLIENT_ID` must be the Web OAuth client ID. The backend must also
+allow the same ID in `GOOGLE_CLIENT_IDS`.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+For Android, register package `at.stempelqard.stempelqard_app` in Google Cloud
+and add the SHA fingerprint for the build you use.
+
+For iOS, register bundle ID `at.stempelqard.stempelqardApp`. You must also add
+the iOS reversed client ID from `GoogleService-Info.plist` to
+`ios/Runner/Info.plist` under `CFBundleURLTypes`.
+
+When `.env` changes, rebuild and reinstall the app.
+
+## Run
+
+```powershell
+flutter pub get
+flutter run
+```
+
+For a physical phone, make sure `SAM_API_BASE_URL` uses the PC LAN IP address
+that the phone can reach on the same network.

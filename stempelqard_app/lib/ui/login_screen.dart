@@ -57,6 +57,20 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _submitGoogle() async {
+    try {
+      await widget.appState.loginWithGoogle();
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      final error = widget.appState.authError ?? 'Google Login fehlgeschlagen';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -172,6 +186,24 @@ class _LoginScreenState extends State<LoginScreen> {
                             label: Text(
                               _registerMode ? 'Konto erstellen' : 'Anmelden',
                             ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 52,
+                          child: OutlinedButton.icon(
+                            onPressed: busy ? null : _submitGoogle,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: appInk,
+                              side: BorderSide(
+                                color: appInk.withValues(alpha: 0.22),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            icon: const Icon(Icons.g_mobiledata_rounded),
+                            label: const Text('Mit Google anmelden'),
                           ),
                         ),
                         const SizedBox(height: 10),

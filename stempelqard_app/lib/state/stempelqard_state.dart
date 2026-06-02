@@ -74,6 +74,10 @@ class StempelqardState extends ChangeNotifier {
     );
   }
 
+  Future<void> loginWithGoogle() async {
+    await _authenticate(authService.loginWithGoogle);
+  }
+
   Future<void> register({
     required String email,
     required String password,
