@@ -14,4 +14,16 @@ class Merchant {
   final String address;
   final double latitude;
   final double longitude;
+
+  factory Merchant.fromJson(Map<String, dynamic> json) {
+    final location = json['location'] as Map<String, dynamic>?;
+    return Merchant(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      city: (location?['city'] as String?) ?? '',
+      address: (location?['address'] as String?) ?? '',
+      latitude: ((location?['latitude'] as num?) ?? 0).toDouble(),
+      longitude: ((location?['longitude'] as num?) ?? 0).toDouble(),
+    );
+  }
 }

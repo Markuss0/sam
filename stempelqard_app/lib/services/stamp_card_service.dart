@@ -4,98 +4,40 @@ import '../models/nfc_tag_scan.dart';
 import '../models/receipt.dart';
 import '../models/stamp_card.dart';
 import '../theme/app_theme.dart';
+import 'api_client.dart';
 
 class StampCardService {
+  StampCardService({required ApiClient apiClient}) : _apiClient = apiClient;
+
+  final ApiClient _apiClient;
+
   Future<List<StampCard>> fetchStampCards() async {
-    await Future<void>.delayed(const Duration(milliseconds: 260));
-    return const [
-      StampCard(
-        id: 'kaffeeplatz-cappuccino',
-        merchantId: 'kaffeeplatz',
-        merchantName: 'Kaffeeplatz',
-        productName: 'Cappuccino',
-        description: 'Jeder Cappuccino bringt dich naeher zum Gratiskaffee.',
-        stampCount: 6,
-        stampGoal: 10,
-        backgroundColor: appCoral,
-        foregroundColor: Colors.white,
-        icon: Icons.local_cafe_rounded,
-      ),
-      StampCard(
-        id: 'marktbar-lunch',
-        merchantId: 'marktbar',
-        merchantName: 'Marktbar',
-        productName: 'Mittagsmenue',
-        description: 'Sammle Stempel fuer dein naechstes Lunch.',
-        stampCount: 3,
-        stampGoal: 8,
-        backgroundColor: appMint,
-        foregroundColor: Colors.white,
-        icon: Icons.lunch_dining_rounded,
-      ),
-      StampCard(
-        id: 'baecker27-croissant',
-        merchantId: 'baecker27',
-        merchantName: 'Baecker 27',
-        productName: 'Croissant',
-        description: 'Fruehstuecksstempel fuer Gebaeck und Kaffee.',
-        stampCount: 4,
-        stampGoal: 6,
-        backgroundColor: appGold,
-        foregroundColor: Colors.white,
-        icon: Icons.bakery_dining_rounded,
-      ),
-    ];
+    final response = await _apiClient.get('/stamp-cards');
+    final cards = response['stampCards'] as List<dynamic>;
+    return cards
+        .map((item) => _cardFromBackend(item as Map<String, dynamic>))
+        .toList(growable: false);
   }
 
   Future<StampApplyResult> applyNfcStamp({
     required List<StampCard> currentCards,
     required NfcTagScan scan,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 320));
-
-    final merchantId = _normalize(scan.merchantId ?? 'kaffeeplatz');
-    final product = scan.productName ?? 'Cappuccino';
-    final index = _findCardIndex(currentCards, merchantId, product);
-
-    if (index == -1) {
-      final created = _newCard(
-        merchantId: merchantId,
-        merchantName: _merchantName(merchantId),
-        productName: _titleCase(product),
-        stampCount: 1,
-      );
-      return StampApplyResult(
-        cards: [...currentCards, created],
-        results: [
-          StampResult(
-            card: created,
-            addedStamps: 1,
-            message: '${created.productName}: 1 neuer Stempel',
-            wasCreated: true,
-          ),
-        ],
-      );
-    }
-
-    final cards = [...currentCards];
-    final oldCard = cards[index];
-    final nextCount = (oldCard.stampCount + 1).clamp(0, oldCard.stampGoal);
-    final updated = oldCard.copyWith(stampCount: nextCount);
-    cards[index] = updated;
-
-    return StampApplyResult(
-      cards: cards,
-      results: [
-        StampResult(
-          card: updated,
-          addedStamps: 1,
-          message:
-              updated.isComplete
-                  ? '${updated.productName}: Karte voll'
-                  : '${updated.productName}: 1 neuer Stempel',
-        ),
-      ],
+    final response = await _apiClient.post(
+      '/nfc/scan',
+      body: {'payload': scan.payload},
+    );
+    final updated = _cardFromBackend(
+      response['stampCard'] as Map<String, dynamic>,
+    );
+    return _mergeSingleCard(
+      currentCards: currentCards,
+      updated: updated,
+      addedStamps: 1,
+      message:
+          updated.isComplete
+              ? '${updated.productName}: Karte voll'
+              : '${updated.productName}: 1 neuer Stempel',
     );
   }
 
@@ -103,92 +45,124 @@ class StampCardService {
     required List<StampCard> currentCards,
     required Receipt receipt,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 380));
+    final response = await _apiClient.post(
+      '/receipts',
+      body: {
+        'merchantSlug': _merchantSlugFromReceipt(receipt),
+        'rawText': receipt.rawText,
+        'total': receipt.total,
+        'scannedAt': receipt.scannedAt.toUtc().toIso8601String(),
+        'items':
+            receipt.items
+                .map(
+                  (item) => {
+                    'name': item.name,
+                    'quantity': item.quantity,
+                    'unitPrice': item.unitPrice,
+                    'totalPrice': item.totalPrice,
+                  },
+                )
+                .toList(),
+      },
+    );
+
     var cards = [...currentCards];
     final results = <StampResult>[];
+    final stampResults = response['stampResults'] as List<dynamic>? ?? const [];
+    for (final item in stampResults) {
+      final data = item as Map<String, dynamic>;
+      final updated = _cardFromBackend(
+        data['stampCard'] as Map<String, dynamic>,
+      );
+      final quantity = data['quantity'] as int? ?? 1;
+      final merged = _mergeSingleCard(
+        currentCards: cards,
+        updated: updated,
+        addedStamps: quantity,
+        message: '${updated.productName}: $quantity Stempel',
+      );
+      cards = merged.cards;
+      results.addAll(merged.results);
+    }
 
-    for (final item in receipt.items) {
-      final index = _findCardIndex(cards, null, item.name);
-      if (index == -1) {
-        final created = _newCard(
-          merchantId: 'receipt',
-          merchantName: 'Rechnung',
-          productName: item.name,
-          stampCount: item.quantity,
-        );
-        cards = [...cards, created];
-        results.add(
+    if (results.isEmpty) {
+      return StampApplyResult(
+        cards: cards,
+        results: const [
           StampResult(
-            card: created,
-            addedStamps: item.quantity,
-            message: '${item.name}: ${item.quantity} Stempel',
-            wasCreated: true,
+            card: null,
+            addedStamps: 0,
+            message: 'Rechnung gespeichert, keine passenden Karten gefunden',
           ),
-        );
-      } else {
-        final oldCard = cards[index];
-        final nextCount = (oldCard.stampCount + item.quantity).clamp(
-          0,
-          oldCard.stampGoal,
-        );
-        final updated = oldCard.copyWith(stampCount: nextCount);
-        cards[index] = updated;
-        results.add(
-          StampResult(
-            card: updated,
-            addedStamps: item.quantity,
-            message: '${item.name}: ${item.quantity} Stempel',
-          ),
-        );
-      }
+        ],
+      );
     }
 
     return StampApplyResult(cards: cards, results: results);
   }
 
-  int _findCardIndex(
-    List<StampCard> cards,
-    String? merchantId,
-    String productName,
-  ) {
-    final normalizedProduct = _normalize(productName);
-    for (var i = 0; i < cards.length; i++) {
-      final card = cards[i];
-      final sameMerchant =
-          merchantId == null || _normalize(card.merchantId) == merchantId;
-      final sameProduct =
-          _normalize(card.productName).contains(normalizedProduct) ||
-          normalizedProduct.contains(_normalize(card.productName));
-      if (sameMerchant && sameProduct) {
-        return i;
-      }
+  StampApplyResult _mergeSingleCard({
+    required List<StampCard> currentCards,
+    required StampCard updated,
+    required int addedStamps,
+    required String message,
+  }) {
+    final cards = [...currentCards];
+    final index = cards.indexWhere((card) => card.id == updated.id);
+    final wasCreated = index == -1;
+    if (wasCreated) {
+      cards.insert(0, updated);
+    } else {
+      cards[index] = updated;
     }
-    return -1;
+    return StampApplyResult(
+      cards: cards,
+      results: [
+        StampResult(
+          card: updated,
+          addedStamps: addedStamps,
+          message: message,
+          wasCreated: wasCreated,
+        ),
+      ],
+    );
   }
 
-  StampCard _newCard({
-    required String merchantId,
-    required String merchantName,
-    required String productName,
-    required int stampCount,
-  }) {
+  StampCard _cardFromBackend(Map<String, dynamic> json) {
+    final merchant = json['merchant'] as Map<String, dynamic>;
+    final product = json['product'] as Map<String, dynamic>;
+    final productName = product['name'] as String;
     final color = _colorFor(productName);
     return StampCard(
-      id: '$merchantId-${_normalize(productName)}',
-      merchantId: merchantId,
-      merchantName: merchantName,
+      id: json['id'] as String,
+      merchantId: merchant['slug'] as String? ?? merchant['id'] as String,
+      merchantName: merchant['name'] as String,
       productName: productName,
-      description: 'Automatisch aus Scan erstellt.',
-      stampCount: stampCount.clamp(0, 10),
-      stampGoal: 10,
+      description: 'Automatisch vom Backend verwaltet.',
+      stampCount: json['stampCount'] as int,
+      stampGoal: json['stampGoal'] as int,
       backgroundColor: color,
       foregroundColor: Colors.white,
       icon: _iconFor(productName),
     );
   }
 
+  String? _merchantSlugFromReceipt(Receipt receipt) {
+    final text = receipt.rawText.toLowerCase();
+    if (text.contains('kaffeeplatz')) {
+      return 'kaffeeplatz';
+    }
+    if (text.contains('marktbar')) {
+      return 'marktbar';
+    }
+    if (text.contains('baecker') || text.contains('bäcker')) {
+      return 'baecker27';
+    }
+    return null;
+  }
+
   Color _colorFor(String value) {
-    final colors = [appSky, appMint, appGold, appCoral];
+    final colors = [appGold, appCoral, appMint, appSky];
     return colors[_normalize(value).hashCode.abs() % colors.length];
   }
 
@@ -207,23 +181,6 @@ class StampCardService {
       return Icons.lunch_dining_rounded;
     }
     return Icons.local_activity_rounded;
-  }
-
-  String _merchantName(String merchantId) {
-    return switch (merchantId) {
-      'kaffeeplatz' => 'Kaffeeplatz',
-      'marktbar' => 'Marktbar',
-      'baecker27' => 'Baecker 27',
-      _ => _titleCase(merchantId),
-    };
-  }
-
-  String _titleCase(String value) {
-    return value
-        .split(RegExp(r'[\s_-]+'))
-        .where((part) => part.isNotEmpty)
-        .map((part) => part[0].toUpperCase() + part.substring(1).toLowerCase())
-        .join(' ');
   }
 
   String _normalize(String value) {

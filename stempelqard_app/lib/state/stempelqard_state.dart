@@ -5,6 +5,7 @@ import '../models/merchant.dart';
 import '../models/nfc_tag_scan.dart';
 import '../models/receipt.dart';
 import '../models/stamp_card.dart';
+import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../services/merchant_service.dart';
 import '../services/nfc_scanner_service.dart';
@@ -35,26 +36,113 @@ class StempelqardState extends ChangeNotifier {
   NfcListenStatus nfcStatus = NfcListenStatus.stopped;
   String nfcMessage = 'NFC startet';
   String? lastActivity;
-  bool isLoading = true;
+  String? authError;
+  bool authReady = false;
+  bool isLoading = false;
+  bool isAuthenticating = false;
+
+  bool get isAuthenticated => user != null;
 
   Future<void> bootstrap() async {
     isLoading = true;
     notifyListeners();
+
+    try {
+      final session = await authService.restoreSession();
+      user = session?.user;
+      if (session == null) {
+        stampCards = const [];
+        merchants = const [];
+        authReady = true;
+        isLoading = false;
+        notifyListeners();
+        return;
+      }
+
+      await _loadAuthenticatedData();
+      await startNfc();
+    } finally {
+      authReady = true;
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> login({required String email, required String password}) async {
+    await _authenticate(
+      () => authService.login(email: email, password: password),
+    );
+  }
+
+  Future<void> register({
+    required String email,
+    required String password,
+    required String displayName,
+  }) async {
+    await _authenticate(
+      () => authService.register(
+        email: email,
+        password: password,
+        displayName: displayName,
+      ),
+    );
+  }
+
+  Future<void> logout() async {
+    await stopNfc();
+    await authService.logout();
+    user = null;
+    stampCards = const [];
+    merchants = const [];
+    lastActivity = null;
+    authError = null;
+    notifyListeners();
+  }
+
+  Future<void> refresh() async {
+    if (!isAuthenticated) {
+      return;
+    }
+    isLoading = true;
+    notifyListeners();
+    try {
+      await _loadAuthenticatedData();
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _authenticate(Future<AuthSession> Function() action) async {
+    isAuthenticating = true;
+    authError = null;
+    notifyListeners();
+    try {
+      final session = await action();
+      user = session.user;
+      await _loadAuthenticatedData();
+      await startNfc();
+    } on ApiException catch (error) {
+      authError = error.message;
+      rethrow;
+    } finally {
+      isAuthenticating = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadAuthenticatedData() async {
     final results = await Future.wait<Object>([
-      authService.currentUser(),
       stampCardService.fetchStampCards(),
       merchantService.fetchNearbyMerchants(),
     ]);
-    user = results[0] as AppUser;
-    stampCards = results[1] as List<StampCard>;
-    merchants = results[2] as List<Merchant>;
-    isLoading = false;
-    notifyListeners();
-    await startNfc();
+    stampCards = results[0] as List<StampCard>;
+    merchants = results[1] as List<Merchant>;
   }
 
   Future<void> startNfc() async {
-    if (nfcStatus == NfcListenStatus.starting ||
+    if (!isAuthenticated ||
+        nfcStatus == NfcListenStatus.starting ||
         nfcStatus == NfcListenStatus.listening) {
       return;
     }
@@ -105,12 +193,16 @@ class StempelqardState extends ChangeNotifier {
   }
 
   Future<void> _handleNfcScan(NfcTagScan scan) async {
-    final result = await stampCardService.applyNfcStamp(
-      currentCards: stampCards,
-      scan: scan,
-    );
-    stampCards = result.cards;
-    lastActivity = _activityText(result);
+    try {
+      final result = await stampCardService.applyNfcStamp(
+        currentCards: stampCards,
+        scan: scan,
+      );
+      stampCards = result.cards;
+      lastActivity = _activityText(result);
+    } on ApiException catch (error) {
+      lastActivity = error.message;
+    }
     notifyListeners();
   }
 

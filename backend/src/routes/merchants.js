@@ -2,8 +2,11 @@ import { Router } from 'express';
 
 import { pool } from '../db/pool.js';
 import { ApiError } from '../middleware/error.js';
+import { requireAuth } from '../middleware/auth.js';
 
 export const merchantsRouter = Router();
+
+merchantsRouter.use(requireAuth);
 
 function merchantFromRow(row) {
   return {

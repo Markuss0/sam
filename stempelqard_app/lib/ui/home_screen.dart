@@ -66,11 +66,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     if (receipt != null) {
-      final result = await widget.appState.applyReceipt(receipt);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_receiptMessage(result.results.length))),
-        );
+      try {
+        final result = await widget.appState.applyReceipt(receipt);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(_receiptMessage(result.results.length))),
+          );
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(error.toString())));
+        }
       }
     }
     await widget.appState.startNfc();
@@ -133,6 +141,7 @@ class _CardsTab extends StatelessWidget {
             lastActivity: state.lastActivity,
             title: 'Stempelkarten',
             showSort: true,
+            onLogout: state.logout,
           ),
         ),
         if (state.isLoading)
@@ -171,6 +180,7 @@ class _MapTab extends StatelessWidget {
           lastActivity: state.lastActivity,
           title: 'Karte',
           showSort: false,
+          onLogout: state.logout,
         ),
         Expanded(
           child:
@@ -190,6 +200,7 @@ class _Header extends StatelessWidget {
     required this.lastActivity,
     required this.title,
     required this.showSort,
+    required this.onLogout,
   });
 
   final NfcListenStatus status;
@@ -197,6 +208,7 @@ class _Header extends StatelessWidget {
   final String? lastActivity;
   final String title;
   final bool showSort;
+  final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -219,9 +231,9 @@ class _Header extends StatelessWidget {
                 ),
               ),
               IconButton(
-                onPressed: () {},
-                tooltip: 'Profil',
-                icon: const Icon(Icons.person_rounded),
+                onPressed: onLogout,
+                tooltip: 'Abmelden',
+                icon: const Icon(Icons.logout_rounded),
               ),
             ],
           ),

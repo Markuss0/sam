@@ -73,7 +73,7 @@ class StampResult {
     this.wasCreated = false,
   });
 
-  final StampCard card;
+  final StampCard? card;
   final int addedStamps;
   final String message;
   final bool wasCreated;
