@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
@@ -17,10 +18,22 @@ class ApiClient {
     : _httpClient = httpClient ?? http.Client(),
       baseUrl = baseUrl ?? _defaultBaseUrl;
 
-  static const _defaultBaseUrl = String.fromEnvironment(
-    'SAM_API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:3000',
-  );
+  static const _dartDefineBaseUrl = String.fromEnvironment('SAM_API_BASE_URL');
+  static const _emulatorBaseUrl = 'http://10.0.2.2:3000';
+
+  static String get _defaultBaseUrl {
+    if (_dartDefineBaseUrl.isNotEmpty) {
+      return _dartDefineBaseUrl;
+    }
+
+    final envBaseUrl =
+        dotenv.isInitialized ? dotenv.env['SAM_API_BASE_URL'] : null;
+    if (envBaseUrl != null && envBaseUrl.isNotEmpty) {
+      return envBaseUrl;
+    }
+
+    return _emulatorBaseUrl;
+  }
 
   final http.Client _httpClient;
   final String baseUrl;
