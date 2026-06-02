@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 
 import { pool } from './pool.js';
+import { ensureUserProfile } from '../services/userProfiles.js';
 
 const merchants = [
   {
@@ -97,15 +98,17 @@ async function main() {
     }
 
     const passwordHash = await bcrypt.hash('sam-demo-password', 12);
-    await client.query(
+    const userResult = await client.query(
       `
         INSERT INTO users (email, password_hash, display_name)
         VALUES ($1, $2, $3)
         ON CONFLICT (email)
         DO UPDATE SET display_name = EXCLUDED.display_name, updated_at = now()
+        RETURNING id, email, display_name, created_at
       `,
       ['demo@sam.local', passwordHash, 'Sam'],
     );
+    await ensureUserProfile(client, userResult.rows[0]);
 
     await client.query('COMMIT');
     console.log('Database seed complete.');

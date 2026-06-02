@@ -5,9 +5,10 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 
 import { env } from '../config/env.js';
-import { pool } from '../db/pool.js';
+import { pool, withTransaction } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ApiError } from '../middleware/error.js';
+import { ensureUserProfile } from '../services/userProfiles.js';
 
 export const authRouter = Router();
 const googleOAuthClient = new OAuth2Client();
@@ -41,12 +42,13 @@ function signUser(user) {
   );
 }
 
-function publicUser(user) {
+function publicUser(user, profile = null) {
   return {
     id: user.id,
     email: user.email,
-    displayName: user.display_name,
+    displayName: profile?.displayName ?? user.display_name,
     createdAt: user.created_at,
+    profile,
   };
 }
 
@@ -83,10 +85,10 @@ async function verifyGoogleIdToken(idToken) {
   }
 }
 
-async function findOrCreateGoogleUser(profile) {
+async function findOrCreateGoogleUser(client, profile) {
   const email = profile.email.toLowerCase();
   const displayName = profile.name?.trim() || email.split('@')[0];
-  const existing = await pool.query(
+  const existing = await client.query(
     `
       SELECT id, email, password_hash, google_sub, display_name, created_at
       FROM users
@@ -108,7 +110,7 @@ async function findOrCreateGoogleUser(profile) {
   const user = googleUser ?? emailUser;
   if (user) {
     if (!user.google_sub) {
-      const linked = await pool.query(
+      const linked = await client.query(
         `
           UPDATE users
           SET google_sub = $1, updated_at = now()
@@ -122,7 +124,7 @@ async function findOrCreateGoogleUser(profile) {
     return user;
   }
 
-  const created = await pool.query(
+  const created = await client.query(
     `
       INSERT INTO users (email, password_hash, google_sub, display_name)
       VALUES ($1, NULL, $2, $3)
@@ -137,16 +139,26 @@ authRouter.post('/register', async (req, res, next) => {
   try {
     const body = registerSchema.parse(req.body);
     const passwordHash = await bcrypt.hash(body.password, 12);
-    const result = await pool.query(
-      `
-        INSERT INTO users (email, password_hash, display_name)
-        VALUES ($1, $2, $3)
-        RETURNING id, email, display_name, created_at
-      `,
-      [body.email.toLowerCase(), passwordHash, body.displayName],
-    );
-    const user = result.rows[0];
-    res.status(201).json({ user: publicUser(user), token: signUser(user) });
+    const { user, profile } = await withTransaction(async (client) => {
+      const result = await client.query(
+        `
+          INSERT INTO users (email, password_hash, display_name)
+          VALUES ($1, $2, $3)
+          RETURNING id, email, display_name, created_at
+        `,
+        [body.email.toLowerCase(), passwordHash, body.displayName],
+      );
+      const user = result.rows[0];
+      return {
+        user,
+        profile: await ensureUserProfile(client, user),
+      };
+    });
+
+    res.status(201).json({
+      user: publicUser(user, profile),
+      token: signUser(user),
+    });
   } catch (error) {
     if (error.code === '23505') {
       next(new ApiError(409, 'Diese E-Mail ist bereits registriert.'));
@@ -176,7 +188,8 @@ authRouter.post('/login', async (req, res, next) => {
       throw new ApiError(401, 'E-Mail oder Passwort ist falsch.');
     }
 
-    res.json({ user: publicUser(user), token: signUser(user) });
+    const profile = await ensureUserProfile(pool, user);
+    res.json({ user: publicUser(user, profile), token: signUser(user) });
   } catch (error) {
     next(error);
   }
@@ -185,14 +198,29 @@ authRouter.post('/login', async (req, res, next) => {
 authRouter.post('/google', async (req, res, next) => {
   try {
     const body = googleLoginSchema.parse(req.body);
-    const profile = await verifyGoogleIdToken(body.idToken);
-    const user = await findOrCreateGoogleUser(profile);
-    res.json({ user: publicUser(user), token: signUser(user) });
+    const googleProfile = await verifyGoogleIdToken(body.idToken);
+    const { user, profile } = await withTransaction(async (client) => {
+      const user = await findOrCreateGoogleUser(client, googleProfile);
+      return {
+        user,
+        profile: await ensureUserProfile(client, user, {
+          displayName: googleProfile.name,
+          avatarUrl: googleProfile.picture,
+        }),
+      };
+    });
+
+    res.json({ user: publicUser(user, profile), token: signUser(user) });
   } catch (error) {
     next(error);
   }
 });
 
-authRouter.get('/me', requireAuth, (req, res) => {
-  res.json({ user: publicUser(req.user) });
+authRouter.get('/me', requireAuth, async (req, res, next) => {
+  try {
+    const profile = await ensureUserProfile(pool, req.user);
+    res.json({ user: publicUser(req.user, profile) });
+  } catch (error) {
+    next(error);
+  }
 });

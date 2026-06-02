@@ -17,6 +17,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique
   ON users(google_sub)
   WHERE google_sub IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  display_name TEXT NOT NULL,
+  avatar_url TEXT,
+  locale TEXT NOT NULL DEFAULT 'de-AT',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO user_profiles (user_id, display_name)
+SELECT id, display_name
+FROM users
+ON CONFLICT (user_id) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS merchants (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   slug TEXT NOT NULL UNIQUE,
