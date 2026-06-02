@@ -1,0 +1,124 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS merchants (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS merchant_locations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  merchant_id UUID NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+  address TEXT NOT NULL,
+  city TEXT NOT NULL,
+  latitude NUMERIC(10, 7) NOT NULL,
+  longitude NUMERIC(10, 7) NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  merchant_id UUID NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  stamp_goal INTEGER NOT NULL DEFAULT 10 CHECK (stamp_goal > 0),
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (merchant_id, slug)
+);
+
+CREATE TABLE IF NOT EXISTS stamp_cards (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  merchant_id UUID NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+  product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  stamp_count INTEGER NOT NULL DEFAULT 0 CHECK (stamp_count >= 0),
+  stamp_goal INTEGER NOT NULL CHECK (stamp_goal > 0),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'complete', 'redeemed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, product_id, status)
+);
+
+CREATE TABLE IF NOT EXISTS stamps (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  stamp_card_id UUID NOT NULL REFERENCES stamp_cards(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL CHECK (source_type IN ('nfc', 'receipt', 'manual')),
+  source_id UUID,
+  amount INTEGER NOT NULL DEFAULT 1 CHECK (amount > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS nfc_tags (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tag_uid TEXT NOT NULL UNIQUE,
+  merchant_id UUID NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+  product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  signature_secret TEXT,
+  signature_required BOOLEAN NOT NULL DEFAULT true,
+  active BOOLEAN NOT NULL DEFAULT true,
+  expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS nfc_scan_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  nfc_tag_id UUID REFERENCES nfc_tags(id) ON DELETE SET NULL,
+  payload TEXT NOT NULL,
+  nonce TEXT,
+  status TEXT NOT NULL CHECK (status IN ('accepted', 'rejected')),
+  reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS nfc_scan_logs_user_tag_nonce_unique
+  ON nfc_scan_logs(user_id, nfc_tag_id, nonce)
+  WHERE nonce IS NOT NULL AND status = 'accepted';
+
+CREATE TABLE IF NOT EXISTS receipts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  merchant_id UUID REFERENCES merchants(id) ON DELETE SET NULL,
+  receipt_hash TEXT NOT NULL,
+  bill_number TEXT,
+  raw_text TEXT NOT NULL,
+  total NUMERIC(10, 2),
+  scanned_at TIMESTAMPTZ,
+  duplicate_of UUID REFERENCES receipts(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS receipts_user_hash_unique
+  ON receipts(user_id, receipt_hash);
+
+CREATE TABLE IF NOT EXISTS receipt_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  receipt_id UUID NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+  matched_product_id UUID REFERENCES products(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  unit_price NUMERIC(10, 2),
+  total_price NUMERIC(10, 2),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS stamp_cards_user_id_idx ON stamp_cards(user_id);
+CREATE INDEX IF NOT EXISTS products_merchant_id_idx ON products(merchant_id);
+CREATE INDEX IF NOT EXISTS receipts_user_id_idx ON receipts(user_id);
+CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_id_idx ON nfc_scan_logs(user_id);
