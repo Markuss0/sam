@@ -13,4 +13,12 @@ class MerchantService {
         .map((item) => Merchant.fromJson(item as Map<String, dynamic>))
         .toList(growable: false);
   }
+
+  Future<List<MerchantProduct>> fetchMerchantProducts(String idOrSlug) async {
+    final response = await _apiClient.get('/merchants/$idOrSlug/products');
+    final products = response['products'] as List<dynamic>;
+    return products
+        .map((item) => MerchantProduct.fromJson(item as Map<String, dynamic>))
+        .toList(growable: false);
+  }
 }

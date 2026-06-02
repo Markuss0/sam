@@ -1,0 +1,106 @@
+import '../models/receipt.dart';
+import '../models/stamp_card.dart';
+import 'api_client.dart';
+import 'stamp_card_backend_mapper.dart';
+
+class ReceiptService {
+  ReceiptService({required ApiClient apiClient}) : _apiClient = apiClient;
+
+  final ApiClient _apiClient;
+
+  Future<StampApplyResult> submitReceipt({
+    required List<StampCard> currentCards,
+    required Receipt receipt,
+  }) async {
+    final merchantSlug = _merchantSlugFromReceipt(receipt);
+    final response = await _apiClient.post(
+      '/receipts',
+      body: {
+        if (merchantSlug != null) 'merchantSlug': merchantSlug,
+        if (receipt.billNumber != null) 'billNumber': receipt.billNumber,
+        'rawText': receipt.rawText,
+        'total': receipt.total,
+        'scannedAt':
+            (receipt.issuedAt ?? receipt.scannedAt).toUtc().toIso8601String(),
+        'items':
+            receipt.items
+                .map(
+                  (item) => {
+                    'name': item.name,
+                    'quantity': item.quantity,
+                    'unitPrice': item.unitPrice,
+                    'totalPrice': item.totalPrice,
+                  },
+                )
+                .toList(),
+      },
+    );
+
+    var cards = [...currentCards];
+    final results = <StampResult>[];
+    if (response['duplicate'] == true) {
+      return StampApplyResult(
+        cards: cards,
+        results: const [
+          StampResult(
+            card: null,
+            addedStamps: 0,
+            message: 'Rechnung wurde bereits erfasst',
+          ),
+        ],
+      );
+    }
+
+    final stampResults = response['stampResults'] as List<dynamic>? ?? const [];
+    for (final item in stampResults) {
+      final data = item as Map<String, dynamic>;
+      final updated = stampCardFromBackend(
+        data['stampCard'] as Map<String, dynamic>,
+      );
+      final quantity = data['quantity'] as int? ?? 1;
+      final merged = mergeStampCardUpdate(
+        currentCards: cards,
+        updated: updated,
+        addedStamps: quantity,
+        message: '${updated.productName}: $quantity Stempel',
+      );
+      cards = merged.cards;
+      results.addAll(merged.results);
+    }
+
+    if (results.isEmpty) {
+      return StampApplyResult(
+        cards: cards,
+        results: const [
+          StampResult(
+            card: null,
+            addedStamps: 0,
+            message: 'Rechnung gespeichert, keine passenden Karten gefunden',
+          ),
+        ],
+      );
+    }
+
+    return StampApplyResult(cards: cards, results: results);
+  }
+
+  String? _merchantSlugFromReceipt(Receipt receipt) {
+    final text = receipt.rawText.toLowerCase();
+    const hints = {
+      'kaffeeplatz': ['kaffeeplatz'],
+      'marktbar': ['marktbar'],
+      'baecker27': ['baecker 27', 'baecker27', 'b\u00e4cker 27'],
+      'mur-kaffee': ['mur kaffee', 'mur-kaffee'],
+      'schlossberg-bistro': ['schlossberg bistro', 'schlossberg-bistro'],
+      'thermen-baeckerei': ['thermen baeckerei', 'thermen-baeckerei'],
+      'loipersdorf-snack': ['loipersdorf snack', 'loipersdorf-snack'],
+    };
+
+    for (final entry in hints.entries) {
+      if (entry.value.any(text.contains)) {
+        return entry.key;
+      }
+    }
+    return null;
+  }
+}

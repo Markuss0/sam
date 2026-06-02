@@ -9,8 +9,10 @@ import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../services/merchant_service.dart';
 import '../services/nfc_scanner_service.dart';
+import '../services/nfc_stamp_service.dart';
 import '../services/ocr_service.dart';
 import '../services/receipt_parser_service.dart';
+import '../services/receipt_service.dart';
 import '../services/stamp_card_service.dart';
 
 class StempelqardState extends ChangeNotifier {
@@ -18,16 +20,20 @@ class StempelqardState extends ChangeNotifier {
     required this.authService,
     required this.merchantService,
     required this.nfcScannerService,
+    required this.nfcStampService,
     required this.ocrService,
     required this.receiptParserService,
+    required this.receiptService,
     required this.stampCardService,
   });
 
   final AuthService authService;
   final MerchantService merchantService;
   final NfcScannerService nfcScannerService;
+  final NfcStampService nfcStampService;
   final OcrService ocrService;
   final ReceiptParserService receiptParserService;
+  final ReceiptService receiptService;
   final StampCardService stampCardService;
 
   AppUser? user;
@@ -186,7 +192,7 @@ class StempelqardState extends ChangeNotifier {
   }
 
   Future<StampApplyResult> applyReceipt(Receipt receipt) async {
-    final result = await stampCardService.applyReceipt(
+    final result = await receiptService.submitReceipt(
       currentCards: stampCards,
       receipt: receipt,
     );
@@ -209,7 +215,7 @@ class StempelqardState extends ChangeNotifier {
 
   Future<void> _handleNfcScan(NfcTagScan scan) async {
     try {
-      final result = await stampCardService.applyNfcStamp(
+      final result = await nfcStampService.applyScan(
         currentCards: stampCards,
         scan: scan,
       );

@@ -4,8 +4,10 @@ import '../services/auth_service.dart';
 import '../services/api_client.dart';
 import '../services/merchant_service.dart';
 import '../services/nfc_scanner_service.dart';
+import '../services/nfc_stamp_service.dart';
 import '../services/ocr_service.dart';
 import '../services/receipt_parser_service.dart';
+import '../services/receipt_service.dart';
 import '../services/stamp_card_service.dart';
 import '../state/stempelqard_state.dart';
 import '../theme/app_theme.dart';
@@ -31,8 +33,10 @@ class _StempelqardAppState extends State<StempelqardApp> {
       authService: AuthService(apiClient: apiClient),
       merchantService: MerchantService(apiClient: apiClient),
       nfcScannerService: NfcScannerService(),
+      nfcStampService: NfcStampService(apiClient: apiClient),
       ocrService: OcrService(),
       receiptParserService: ReceiptParserService(),
+      receiptService: ReceiptService(apiClient: apiClient),
       stampCardService: StampCardService(apiClient: apiClient),
     );
     appState.bootstrap();
