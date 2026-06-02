@@ -47,9 +47,16 @@ function publicUser(user, profile = null) {
     id: user.id,
     email: user.email,
     displayName: profile?.displayName ?? user.display_name,
+    status: user.status,
     createdAt: user.created_at,
     profile,
   };
+}
+
+function assertUserCanAuthenticate(user) {
+  if (user.status !== 'active') {
+    throw new ApiError(403, 'Benutzerkonto ist deaktiviert.');
+  }
 }
 
 function googleClientIds() {
@@ -90,7 +97,7 @@ async function findOrCreateGoogleUser(client, profile) {
   const displayName = profile.name?.trim() || email.split('@')[0];
   const existing = await client.query(
     `
-      SELECT id, email, password_hash, google_sub, display_name, created_at
+      SELECT id, email, password_hash, google_sub, display_name, status, created_at
       FROM users
       WHERE google_sub = $1 OR email = $2
       ORDER BY CASE WHEN google_sub = $1 THEN 0 ELSE 1 END
@@ -109,13 +116,14 @@ async function findOrCreateGoogleUser(client, profile) {
 
   const user = googleUser ?? emailUser;
   if (user) {
+    assertUserCanAuthenticate(user);
     if (!user.google_sub) {
       const linked = await client.query(
         `
           UPDATE users
           SET google_sub = $1, updated_at = now()
           WHERE id = $2
-          RETURNING id, email, display_name, created_at
+          RETURNING id, email, display_name, status, created_at
         `,
         [profile.sub, user.id],
       );
@@ -128,7 +136,7 @@ async function findOrCreateGoogleUser(client, profile) {
     `
       INSERT INTO users (email, password_hash, google_sub, display_name)
       VALUES ($1, NULL, $2, $3)
-      RETURNING id, email, display_name, created_at
+      RETURNING id, email, display_name, status, created_at
     `,
     [email, profile.sub, displayName],
   );
@@ -144,7 +152,7 @@ authRouter.post('/register', async (req, res, next) => {
         `
           INSERT INTO users (email, password_hash, display_name)
           VALUES ($1, $2, $3)
-          RETURNING id, email, display_name, created_at
+          RETURNING id, email, display_name, status, created_at
         `,
         [body.email.toLowerCase(), passwordHash, body.displayName],
       );
@@ -172,7 +180,7 @@ authRouter.post('/login', async (req, res, next) => {
   try {
     const body = loginSchema.parse(req.body);
     const result = await pool.query(
-      'SELECT id, email, password_hash, display_name, created_at FROM users WHERE email = $1',
+      'SELECT id, email, password_hash, display_name, status, created_at FROM users WHERE email = $1',
       [body.email.toLowerCase()],
     );
     if (result.rowCount === 0) {
@@ -180,6 +188,7 @@ authRouter.post('/login', async (req, res, next) => {
     }
 
     const user = result.rows[0];
+    assertUserCanAuthenticate(user);
     if (!user.password_hash) {
       throw new ApiError(401, 'E-Mail oder Passwort ist falsch.');
     }

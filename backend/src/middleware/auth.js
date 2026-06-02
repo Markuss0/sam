@@ -14,11 +14,15 @@ export async function requireAuth(req, res, next) {
 
     const payload = jwt.verify(token, env.JWT_SECRET);
     const result = await pool.query(
-      'SELECT id, email, display_name, created_at FROM users WHERE id = $1',
+      'SELECT id, email, display_name, status, created_at FROM users WHERE id = $1',
       [payload.sub],
     );
     if (result.rowCount === 0) {
       throw new ApiError(401, 'Ungueltiger Benutzer-Token.');
+    }
+
+    if (result.rows[0].status !== 'active') {
+      throw new ApiError(403, 'Benutzerkonto ist deaktiviert.');
     }
 
     req.user = result.rows[0];

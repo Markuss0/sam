@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { withTransaction } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ApiError } from '../middleware/error.js';
+import { validateNfcUserEligibility } from '../services/nfcEligibility.js';
 import { validateNfcScan } from '../services/nfcTags.js';
 import { applyStamp } from '../services/stampCards.js';
 
@@ -50,6 +51,12 @@ nfcRouter.post('/scan', async (req, res, next) => {
         scanToken: validation.tokenKey ?? null,
         status: 'accepted',
         reason: validation.reason,
+      });
+
+      await validateNfcUserEligibility({
+        client,
+        userId: req.user.id,
+        productId: validation.product.id,
       });
 
       const stampResult = await applyStamp({

@@ -47,6 +47,15 @@ export async function validateNfcScan(client, payload) {
   if (!tag.merchant_active || !tag.product_active) {
     throw new ApiError(403, 'Haendler oder Produkt des NFC-Tags ist nicht aktiv.');
   }
+  if (tag.station_id && !tag.station_active) {
+    throw new ApiError(403, 'NFC-Station ist nicht aktiv.');
+  }
+  if (tag.tag_reward_id && !tag.reward_id) {
+    throw new ApiError(403, 'NFC-Belohnung passt nicht zum Produkt.');
+  }
+  if (tag.reward_id && !tag.reward_active) {
+    throw new ApiError(403, 'NFC-Belohnung ist nicht aktiv.');
+  }
 
   assertPayloadMatchesAssignment(parsed, tag);
 
@@ -125,6 +134,7 @@ async function findTag(client, tagUid) {
         nt.token_mode,
         nt.signature_secret,
         nt.signature_required,
+        nt.reward_id AS tag_reward_id,
         nt.rotating_code_hash,
         nt.rotating_code_expires_at,
         nt.active,
@@ -140,18 +150,20 @@ async function findTag(client, tagUid) {
         ml.city AS station_city,
         ml.latitude AS station_latitude,
         ml.longitude AS station_longitude,
+        ml.active AS station_active,
         p.id AS product_id,
         p.slug AS product_slug,
         p.name AS product_name,
         p.active AS product_active,
         pr.id AS reward_id,
         pr.title AS reward_title,
-        pr.required_stamps AS reward_required_stamps
+        pr.required_stamps AS reward_required_stamps,
+        pr.active AS reward_active
       FROM nfc_tags nt
       JOIN merchants m ON m.id = nt.merchant_id
       LEFT JOIN merchant_locations ml ON ml.id = nt.station_id
       JOIN products p ON p.id = nt.product_id
-      LEFT JOIN product_rewards pr ON pr.id = nt.reward_id
+      LEFT JOIN product_rewards pr ON pr.id = nt.reward_id AND pr.product_id = nt.product_id
       WHERE nt.tag_uid = $1
       FOR UPDATE OF nt
     `,
