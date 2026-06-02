@@ -103,14 +103,17 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned.fill(child: _CameraBody(setup: _cameraSetup)),
-            Positioned(
-              left: 10,
-              right: 10,
-              top: 8,
+      body: Stack(
+        children: [
+          Positioned.fill(child: _CameraBody(setup: _cameraSetup)),
+          const Positioned.fill(child: _ScannerScrim()),
+          Positioned(
+            left: 10,
+            right: 10,
+            top: 0,
+            child: SafeArea(
+              bottom: false,
+              minimum: const EdgeInsets.only(top: 8),
               child: Row(
                 children: [
                   IconButton.filledTonal(
@@ -131,18 +134,22 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
                 ],
               ),
             ),
-            Positioned(
-              left: 18,
-              right: 18,
-              bottom: 20,
+          ),
+          Positioned(
+            left: 18,
+            right: 18,
+            bottom: 0,
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.only(bottom: 20),
               child: _CaptureBar(
                 busy: _processing,
                 cameraError: _cameraError,
                 onCapture: _capture,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -161,12 +168,7 @@ class _CameraBody extends StatelessWidget {
       builder: (context, snapshot) {
         final controller = state?._controller;
         if (controller != null && controller.value.isInitialized) {
-          return Center(
-            child: AspectRatio(
-              aspectRatio: controller.value.aspectRatio,
-              child: CameraPreview(controller),
-            ),
-          );
+          return _FullscreenCameraPreview(controller: controller);
         }
 
         if (snapshot.connectionState != ConnectionState.done) {
@@ -181,6 +183,69 @@ class _CameraBody extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _FullscreenCameraPreview extends StatelessWidget {
+  const _FullscreenCameraPreview({required this.controller});
+
+  final CameraController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final screenWidth = constraints.maxWidth;
+        final screenHeight = constraints.maxHeight;
+        final rawPreviewAspectRatio = controller.value.aspectRatio;
+        final previewAspectRatio =
+            screenHeight >= screenWidth
+                ? 1 / rawPreviewAspectRatio
+                : rawPreviewAspectRatio;
+
+        var previewWidth = screenWidth;
+        var previewHeight = previewWidth / previewAspectRatio;
+        if (previewHeight < screenHeight) {
+          previewHeight = screenHeight;
+          previewWidth = previewHeight * previewAspectRatio;
+        }
+
+        return ClipRect(
+          child: OverflowBox(
+            maxWidth: previewWidth,
+            maxHeight: previewHeight,
+            child: SizedBox(
+              width: previewWidth,
+              height: previewHeight,
+              child: CameraPreview(controller),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ScannerScrim extends StatelessWidget {
+  const _ScannerScrim();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.50),
+            Colors.transparent,
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.42),
+          ],
+          stops: const [0, 0.23, 0.62, 1],
+        ),
+      ),
     );
   }
 }
