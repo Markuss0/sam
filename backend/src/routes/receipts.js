@@ -35,16 +35,26 @@ receiptsRouter.post('/', async (req, res, next) => {
     const body = receiptSchema.parse(req.body);
     const result = await withTransaction(async (client) => {
       const merchant = await findMerchant(client, body);
-      const receiptHash = hashReceipt(req.user.id, body, merchant?.id);
+      const ocrHash = hashOcrText(body.rawText);
+      const receiptHash = buildReceiptHash({
+        userId: req.user.id,
+        body,
+        merchantId: merchant?.id,
+        ocrHash,
+      });
 
-      const duplicate = await client.query(
-        'SELECT id, created_at FROM receipts WHERE user_id = $1 AND receipt_hash = $2',
-        [req.user.id, receiptHash],
-      );
-      if (duplicate.rowCount > 0) {
+      const duplicateRisk = await findDuplicateRisk(client, {
+        userId: req.user.id,
+        merchantId: merchant?.id ?? null,
+        body,
+        receiptHash,
+        ocrHash,
+      });
+      if (duplicateRisk.duplicate) {
         return {
           duplicate: true,
-          duplicateOf: duplicate.rows[0],
+          duplicateOf: duplicateRisk.receipt,
+          duplicateRisk: duplicateRisk.risk,
           stampResults: [],
         };
       }
@@ -52,15 +62,23 @@ receiptsRouter.post('/', async (req, res, next) => {
       const receiptResult = await client.query(
         `
           INSERT INTO receipts (
-            user_id, merchant_id, receipt_hash, bill_number, raw_text, total, scanned_at
+            user_id,
+            merchant_id,
+            receipt_hash,
+            ocr_hash,
+            bill_number,
+            raw_text,
+            total,
+            scanned_at
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7)
-          RETURNING id, receipt_hash, bill_number, total, scanned_at, created_at
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          RETURNING id, receipt_hash, ocr_hash, bill_number, total, scanned_at, created_at
         `,
         [
           req.user.id,
           merchant?.id ?? null,
           receiptHash,
+          ocrHash,
           body.billNumber ?? null,
           body.rawText,
           body.total ?? null,
@@ -113,6 +131,7 @@ receiptsRouter.post('/', async (req, res, next) => {
 
       return {
         duplicate: false,
+        duplicateRisk: duplicateRisk.risk,
         receipt,
         stampResults,
       };
@@ -160,16 +179,197 @@ async function findMatchingProduct(client, merchantId, itemName) {
   return result.rows[0] ?? null;
 }
 
-function hashReceipt(userId, body, merchantId) {
+function buildReceiptHash({ userId, body, merchantId, ocrHash }) {
   const hash = createHash('sha256');
   hash.update(userId);
   hash.update('|');
   hash.update(merchantId ?? body.merchantSlug ?? '');
   hash.update('|');
-  hash.update(body.billNumber ?? '');
+  hash.update(normalizeBillNumber(body.billNumber));
   hash.update('|');
-  hash.update(String(body.total ?? ''));
+  hash.update(receiptDateKey(body.scannedAt));
   hash.update('|');
-  hash.update(body.rawText.replace(/\s+/g, ' ').trim().toLowerCase());
+  hash.update(normalizeTotal(body.total));
+  hash.update('|');
+  hash.update(ocrHash);
   return hash.digest('hex');
+}
+
+function hashOcrText(rawText) {
+  return createHash('sha256').update(normalizeOcrText(rawText)).digest('hex');
+}
+
+async function findDuplicateRisk(
+  client,
+  { userId, merchantId, body, receiptHash, ocrHash },
+) {
+  const candidatesResult = await client.query(
+    `
+      SELECT id, receipt_hash, ocr_hash, merchant_id, bill_number, total, scanned_at, created_at
+      FROM receipts
+      WHERE user_id = $1
+        AND (
+          receipt_hash = $2
+          OR ocr_hash = $3
+          OR ($4::uuid IS NOT NULL AND merchant_id = $4::uuid)
+          OR ($4::uuid IS NULL AND merchant_id IS NULL)
+        )
+      ORDER BY created_at DESC
+      LIMIT 100
+    `,
+    [userId, receiptHash, ocrHash, merchantId],
+  );
+
+  let best = {
+    score: 0,
+    reasons: [],
+    checkedFields: duplicateCheckFields(body, merchantId, ocrHash),
+  };
+  let duplicateReceipt = null;
+
+  for (const receipt of candidatesResult.rows) {
+    const risk = scoreDuplicateRisk(receipt, {
+      merchantId,
+      body,
+      receiptHash,
+      ocrHash,
+    });
+    if (risk.score > best.score) {
+      best = risk;
+      duplicateReceipt = receipt;
+    }
+  }
+
+  return {
+    duplicate: best.score >= 80,
+    receipt: duplicateReceipt,
+    risk: best,
+  };
+}
+
+function scoreDuplicateRisk(receipt, { merchantId, body, receiptHash, ocrHash }) {
+  const reasons = [];
+  if (receipt.receipt_hash === receiptHash) {
+    reasons.push('receipt_hash');
+    return {
+      score: 100,
+      reasons,
+      checkedFields: duplicateCheckFields(body, merchantId, ocrHash),
+    };
+  }
+
+  if (receipt.ocr_hash === ocrHash) {
+    reasons.push('ocr_hash');
+  }
+
+  const sameMerchant = nullableEqual(receipt.merchant_id, merchantId);
+  if (sameMerchant) {
+    reasons.push('merchant');
+  }
+
+  const billNumber = normalizeBillNumber(body.billNumber);
+  const sameBillNumber =
+    billNumber !== '' && normalizeBillNumber(receipt.bill_number) === billNumber;
+  if (sameBillNumber) {
+    reasons.push('bill_number');
+  }
+
+  const total = normalizeTotal(body.total);
+  const sameTotal =
+    total !== '' && normalizeTotal(receipt.total) === total;
+  if (sameTotal) {
+    reasons.push('total');
+  }
+
+  const timeRisk = scoreReceiptTime(receipt.scanned_at, body.scannedAt);
+  if (timeRisk.reason) {
+    reasons.push(timeRisk.reason);
+  }
+
+  let score = 0;
+  if (receipt.ocr_hash === ocrHash) {
+    score = 95;
+  } else {
+    if (sameMerchant) {
+      score += 25;
+    }
+    if (sameBillNumber) {
+      score += 35;
+    }
+    if (sameTotal) {
+      score += 20;
+    }
+    score += timeRisk.score;
+  }
+
+  return {
+    score: Math.min(score, 100),
+    reasons,
+    checkedFields: duplicateCheckFields(body, merchantId, ocrHash),
+  };
+}
+
+function scoreReceiptTime(existingScannedAt, incomingScannedAt) {
+  const existing = parseDate(existingScannedAt);
+  const incoming = parseDate(incomingScannedAt);
+  if (!existing || !incoming) {
+    return { score: 0, reason: null };
+  }
+
+  const differenceMs = Math.abs(existing.getTime() - incoming.getTime());
+  if (differenceMs <= 6 * 60 * 60 * 1000) {
+    return { score: 20, reason: 'date_time_6h' };
+  }
+
+  if (existing.toISOString().slice(0, 10) === incoming.toISOString().slice(0, 10)) {
+    return { score: 12, reason: 'date_time_day' };
+  }
+
+  return { score: 0, reason: null };
+}
+
+function duplicateCheckFields(body, merchantId, ocrHash) {
+  return {
+    merchantId,
+    billNumber: body.billNumber ?? null,
+    scannedAt: body.scannedAt ?? null,
+    total: body.total ?? null,
+    ocrHash,
+  };
+}
+
+function normalizeOcrText(rawText) {
+  return rawText.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function normalizeBillNumber(value) {
+  return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function normalizeTotal(value) {
+  if (value === null || value === undefined || value === '') {
+    return '';
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    return '';
+  }
+  return String(Math.round(number * 100));
+}
+
+function receiptDateKey(value) {
+  const date = parseDate(value);
+  return date ? date.toISOString().slice(0, 16) : '';
+}
+
+function parseDate(value) {
+  if (!value) {
+    return null;
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function nullableEqual(a, b) {
+  return (a ?? null) === (b ?? null);
 }

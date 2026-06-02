@@ -4,6 +4,8 @@ class Receipt {
     required this.rawText,
     required this.items,
     required this.scannedAt,
+    this.billNumber,
+    this.issuedAt,
     this.total,
   });
 
@@ -11,6 +13,8 @@ class Receipt {
   final String rawText;
   final List<ReceiptItem> items;
   final DateTime scannedAt;
+  final String? billNumber;
+  final DateTime? issuedAt;
   final double? total;
 }
 

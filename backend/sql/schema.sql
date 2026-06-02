@@ -182,6 +182,7 @@ CREATE TABLE IF NOT EXISTS receipts (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   merchant_id UUID REFERENCES merchants(id) ON DELETE SET NULL,
   receipt_hash TEXT NOT NULL,
+  ocr_hash TEXT NOT NULL,
   bill_number TEXT,
   raw_text TEXT NOT NULL,
   total NUMERIC(10, 2),
@@ -189,6 +190,17 @@ CREATE TABLE IF NOT EXISTS receipts (
   duplicate_of UUID REFERENCES receipts(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS ocr_hash TEXT;
+
+UPDATE receipts
+SET ocr_hash = encode(
+  digest(regexp_replace(lower(trim(raw_text)), '[[:space:]]+', ' ', 'g'), 'sha256'),
+  'hex'
+)
+WHERE ocr_hash IS NULL;
+
+ALTER TABLE receipts ALTER COLUMN ocr_hash SET NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS receipts_user_hash_unique
   ON receipts(user_id, receipt_hash);
@@ -211,6 +223,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS stamp_cards_one_active_card_idx
 CREATE INDEX IF NOT EXISTS products_merchant_id_idx ON products(merchant_id);
 CREATE INDEX IF NOT EXISTS product_rewards_product_id_idx ON product_rewards(product_id);
 CREATE INDEX IF NOT EXISTS receipts_user_id_idx ON receipts(user_id);
+CREATE INDEX IF NOT EXISTS receipts_user_ocr_hash_idx ON receipts(user_id, ocr_hash);
+CREATE INDEX IF NOT EXISTS receipts_user_merchant_scanned_idx ON receipts(user_id, merchant_id, scanned_at);
+CREATE INDEX IF NOT EXISTS receipts_user_bill_number_idx ON receipts(user_id, bill_number);
 CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_id_idx ON nfc_scan_logs(user_id);
 CREATE INDEX IF NOT EXISTS nfc_tags_merchant_id_idx ON nfc_tags(merchant_id);
 CREATE INDEX IF NOT EXISTS nfc_tags_station_id_idx ON nfc_tags(station_id);

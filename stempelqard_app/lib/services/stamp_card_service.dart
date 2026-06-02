@@ -45,13 +45,16 @@ class StampCardService {
     required List<StampCard> currentCards,
     required Receipt receipt,
   }) async {
+    final merchantSlug = _merchantSlugFromReceipt(receipt);
     final response = await _apiClient.post(
       '/receipts',
       body: {
-        'merchantSlug': _merchantSlugFromReceipt(receipt),
+        if (merchantSlug != null) 'merchantSlug': merchantSlug,
+        if (receipt.billNumber != null) 'billNumber': receipt.billNumber,
         'rawText': receipt.rawText,
         'total': receipt.total,
-        'scannedAt': receipt.scannedAt.toUtc().toIso8601String(),
+        'scannedAt':
+            (receipt.issuedAt ?? receipt.scannedAt).toUtc().toIso8601String(),
         'items':
             receipt.items
                 .map(
@@ -68,6 +71,19 @@ class StampCardService {
 
     var cards = [...currentCards];
     final results = <StampResult>[];
+    if (response['duplicate'] == true) {
+      return StampApplyResult(
+        cards: cards,
+        results: const [
+          StampResult(
+            card: null,
+            addedStamps: 0,
+            message: 'Rechnung wurde bereits erfasst',
+          ),
+        ],
+      );
+    }
+
     final stampResults = response['stampResults'] as List<dynamic>? ?? const [];
     for (final item in stampResults) {
       final data = item as Map<String, dynamic>;

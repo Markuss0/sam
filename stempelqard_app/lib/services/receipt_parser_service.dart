@@ -13,12 +13,15 @@ Total 12,90
     await Future<void>.delayed(const Duration(milliseconds: 260));
     final text = rawText.trim().isEmpty ? sampleReceiptText : rawText;
     final items = _parseItems(text);
+    final scannedAt = DateTime.now();
 
     return Receipt(
       id: 'receipt-${DateTime.now().millisecondsSinceEpoch}',
       rawText: text,
       items: items.isEmpty ? _fallbackItems() : items,
-      scannedAt: DateTime.now(),
+      scannedAt: scannedAt,
+      billNumber: _parseBillNumber(text),
+      issuedAt: _parseIssuedAt(text, fallbackYear: scannedAt.year),
       total: _parseTotal(text),
     );
   }
@@ -87,6 +90,69 @@ Total 12,90
       return null;
     }
     return _parsePrice(match.group(2)!);
+  }
+
+  String? _parseBillNumber(String rawText) {
+    final pattern = RegExp(
+      r'\b(?:bon|beleg|rechnung|rechnungsnr|rechnungsnummer|receipt|bill)\s*(?:nr\.?|nummer|no\.?)?\s*[:#.-]?\s*([a-z0-9][a-z0-9/-]{1,})',
+      caseSensitive: false,
+    );
+    for (final line in rawText.split(RegExp(r'\r?\n'))) {
+      final match = pattern.firstMatch(line);
+      final value = match?.group(1)?.trim();
+      if (value != null && value.length >= 2) {
+        return value;
+      }
+    }
+    return null;
+  }
+
+  DateTime? _parseIssuedAt(String rawText, {required int fallbackYear}) {
+    final datePattern = RegExp(
+      r'\b([0-3]?\d)[./-]([01]?\d)(?:[./-]((?:20)?\d{2}))?(?:\s+([0-2]?\d):([0-5]\d))?',
+    );
+    final match = datePattern.firstMatch(rawText);
+    if (match != null) {
+      final day = int.tryParse(match.group(1)!);
+      final month = int.tryParse(match.group(2)!);
+      var year = int.tryParse(match.group(3) ?? '$fallbackYear');
+      final hour = int.tryParse(match.group(4) ?? '0') ?? 0;
+      final minute = int.tryParse(match.group(5) ?? '0') ?? 0;
+      if (year != null && year < 100) {
+        year += 2000;
+      }
+      return _safeDate(year, month, day, hour, minute);
+    }
+
+    final isoPattern = RegExp(
+      r'\b(20\d{2})[-/]([01]?\d)[-/]([0-3]?\d)(?:\s+([0-2]?\d):([0-5]\d))?',
+    );
+    final isoMatch = isoPattern.firstMatch(rawText);
+    if (isoMatch == null) {
+      return null;
+    }
+    return _safeDate(
+      int.tryParse(isoMatch.group(1)!),
+      int.tryParse(isoMatch.group(2)!),
+      int.tryParse(isoMatch.group(3)!),
+      int.tryParse(isoMatch.group(4) ?? '0') ?? 0,
+      int.tryParse(isoMatch.group(5) ?? '0') ?? 0,
+    );
+  }
+
+  DateTime? _safeDate(int? year, int? month, int? day, int hour, int minute) {
+    if (year == null || month == null || day == null) {
+      return null;
+    }
+    try {
+      final date = DateTime(year, month, day, hour, minute);
+      if (date.year != year || date.month != month || date.day != day) {
+        return null;
+      }
+      return date;
+    } catch (_) {
+      return null;
+    }
   }
 
   double _parsePrice(String value) {
