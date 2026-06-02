@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 
 import { pool } from './pool.js';
+import { hashRotatingCode } from '../services/nfcTags.js';
 import { ensureUserProfile } from '../services/userProfiles.js';
 
 const merchants = [
@@ -184,10 +185,11 @@ async function upsertMerchant(client, merchant) {
     [merchantId],
   );
 
-  await client.query(
+  const locationResult = await client.query(
     `
       INSERT INTO merchant_locations (merchant_id, address, city, latitude, longitude)
       VALUES ($1, $2, $3, $4, $5)
+      RETURNING id
     `,
     [
       merchantId,
@@ -197,6 +199,7 @@ async function upsertMerchant(client, merchant) {
       merchant.longitude,
     ],
   );
+  const stationId = locationResult.rows[0].id;
 
   for (const product of merchant.products) {
     const productResult = await client.query(
@@ -214,9 +217,10 @@ async function upsertMerchant(client, merchant) {
       [merchantId, product.slug, product.name, product.stampGoal],
     );
     const productId = productResult.rows[0].id;
+    let rewardId = null;
 
     if (product.reward) {
-      await client.query(
+      const rewardResult = await client.query(
         `
           INSERT INTO product_rewards (
             product_id, title, description, required_stamps, active
@@ -228,6 +232,7 @@ async function upsertMerchant(client, merchant) {
             description = EXCLUDED.description,
             active = true,
             updated_at = now()
+          RETURNING id
         `,
         [
           productId,
@@ -236,16 +241,49 @@ async function upsertMerchant(client, merchant) {
           product.stampGoal,
         ],
       );
+      rewardId = rewardResult.rows[0].id;
     }
 
+    const tagUid = `demo-${merchant.slug}-${product.slug}`;
+    const rotatingCode = `demo-code-${merchant.slug}-${product.slug}`;
     await client.query(
       `
-        INSERT INTO nfc_tags (tag_uid, merchant_id, product_id, signature_required, active)
-        VALUES ($1, $2, $3, false, true)
+        INSERT INTO nfc_tags (
+          tag_uid,
+          merchant_id,
+          station_id,
+          product_id,
+          reward_id,
+          status,
+          token_mode,
+          signature_required,
+          rotating_code_hash,
+          rotating_code_expires_at,
+          active
+        )
+        VALUES ($1, $2, $3, $4, $5, 'active', 'rotating', false, $6, now() + interval '10 years', true)
         ON CONFLICT (tag_uid)
-        DO UPDATE SET merchant_id = EXCLUDED.merchant_id, product_id = EXCLUDED.product_id, updated_at = now()
+        DO UPDATE SET
+          merchant_id = EXCLUDED.merchant_id,
+          station_id = EXCLUDED.station_id,
+          product_id = EXCLUDED.product_id,
+          reward_id = EXCLUDED.reward_id,
+          status = 'active',
+          token_mode = 'rotating',
+          signature_required = false,
+          rotating_code_hash = EXCLUDED.rotating_code_hash,
+          rotating_code_expires_at = EXCLUDED.rotating_code_expires_at,
+          active = true,
+          updated_at = now()
       `,
-      [`demo-${merchant.slug}-${product.slug}`, merchantId, productId],
+      [
+        tagUid,
+        merchantId,
+        stationId,
+        productId,
+        rewardId,
+        hashRotatingCode(tagUid, rotatingCode),
+      ],
     );
   }
 }

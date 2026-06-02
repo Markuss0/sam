@@ -103,14 +103,54 @@ CREATE TABLE IF NOT EXISTS nfc_tags (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tag_uid TEXT NOT NULL UNIQUE,
   merchant_id UUID NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+  station_id UUID REFERENCES merchant_locations(id) ON DELETE SET NULL,
   product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  reward_id UUID REFERENCES product_rewards(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  token_mode TEXT NOT NULL DEFAULT 'signed',
   signature_secret TEXT,
   signature_required BOOLEAN NOT NULL DEFAULT true,
+  rotating_code_hash TEXT,
+  rotating_code_expires_at TIMESTAMPTZ,
   active BOOLEAN NOT NULL DEFAULT true,
   expires_at TIMESTAMPTZ,
+  reassigned_to_tag_id UUID REFERENCES nfc_tags(id) ON DELETE SET NULL,
+  reassigned_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS station_id UUID REFERENCES merchant_locations(id) ON DELETE SET NULL;
+ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS reward_id UUID REFERENCES product_rewards(id) ON DELETE SET NULL;
+ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS token_mode TEXT NOT NULL DEFAULT 'signed';
+ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS rotating_code_hash TEXT;
+ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS rotating_code_expires_at TIMESTAMPTZ;
+ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS reassigned_to_tag_id UUID REFERENCES nfc_tags(id) ON DELETE SET NULL;
+ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS reassigned_at TIMESTAMPTZ;
+
+DO $$
+BEGIN
+  ALTER TABLE nfc_tags
+    ADD CONSTRAINT nfc_tags_status_check
+    CHECK (status IN ('active', 'disabled', 'expired', 'reassigned'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER TABLE nfc_tags
+    ADD CONSTRAINT nfc_tags_token_mode_check
+    CHECK (token_mode IN ('signed', 'rotating'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+UPDATE nfc_tags
+SET status = CASE
+  WHEN active = false THEN 'disabled'
+  WHEN expires_at IS NOT NULL AND expires_at < now() THEN 'expired'
+  ELSE status
+END;
 
 CREATE TABLE IF NOT EXISTS nfc_scan_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -162,3 +202,7 @@ CREATE INDEX IF NOT EXISTS products_merchant_id_idx ON products(merchant_id);
 CREATE INDEX IF NOT EXISTS product_rewards_product_id_idx ON product_rewards(product_id);
 CREATE INDEX IF NOT EXISTS receipts_user_id_idx ON receipts(user_id);
 CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_id_idx ON nfc_scan_logs(user_id);
+CREATE INDEX IF NOT EXISTS nfc_tags_merchant_id_idx ON nfc_tags(merchant_id);
+CREATE INDEX IF NOT EXISTS nfc_tags_station_id_idx ON nfc_tags(station_id);
+CREATE INDEX IF NOT EXISTS nfc_tags_product_id_idx ON nfc_tags(product_id);
+CREATE INDEX IF NOT EXISTS nfc_tags_status_idx ON nfc_tags(status);
