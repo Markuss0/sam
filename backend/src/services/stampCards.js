@@ -1,3 +1,5 @@
+import { ApiError } from '../middleware/error.js';
+
 export async function getStampCards(client, userId) {
   const result = await client.query(
     `
@@ -58,7 +60,7 @@ export async function applyStamp({
     [productId, merchantId],
   );
   if (productResult.rowCount === 0) {
-    throw new Error('Product is not active for this merchant.');
+    throw new ApiError(404, 'Produkt ist bei diesem Haendler nicht aktiv.');
   }
 
   const product = productResult.rows[0];

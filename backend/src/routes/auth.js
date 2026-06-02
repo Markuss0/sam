@@ -11,14 +11,14 @@ import { ApiError } from '../middleware/error.js';
 export const authRouter = Router();
 
 const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8),
-  displayName: z.string().min(1).max(80),
+  email: z.string().email('Bitte eine gueltige E-Mail eingeben.'),
+  password: z.string().min(8, 'Das Passwort muss mindestens 8 Zeichen lang sein.'),
+  displayName: z.string().min(1, 'Bitte einen Namen eingeben.').max(80),
 });
 
 const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
+  email: z.string().email('Bitte eine gueltige E-Mail eingeben.'),
+  password: z.string().min(1, 'Bitte ein Passwort eingeben.'),
 });
 
 function signUser(user) {
@@ -60,7 +60,7 @@ authRouter.post('/register', async (req, res, next) => {
     res.status(201).json({ user: publicUser(user), token: signUser(user) });
   } catch (error) {
     if (error.code === '23505') {
-      next(new ApiError(409, 'Email already registered.'));
+      next(new ApiError(409, 'Diese E-Mail ist bereits registriert.'));
       return;
     }
     next(error);
@@ -75,13 +75,13 @@ authRouter.post('/login', async (req, res, next) => {
       [body.email.toLowerCase()],
     );
     if (result.rowCount === 0) {
-      throw new ApiError(401, 'Invalid email or password.');
+      throw new ApiError(401, 'E-Mail oder Passwort ist falsch.');
     }
 
     const user = result.rows[0];
     const valid = await bcrypt.compare(body.password, user.password_hash);
     if (!valid) {
-      throw new ApiError(401, 'Invalid email or password.');
+      throw new ApiError(401, 'E-Mail oder Passwort ist falsch.');
     }
 
     res.json({ user: publicUser(user), token: signUser(user) });

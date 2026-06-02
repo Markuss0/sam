@@ -34,7 +34,7 @@ stampCardsRouter.post('/:id/redeem', async (req, res, next) => {
       );
 
       if (result.rowCount === 0) {
-        throw new ApiError(404, 'Completed stamp card not found.');
+        throw new ApiError(404, 'Volle Stempelkarte nicht gefunden.');
       }
 
       const enriched = await client.query(

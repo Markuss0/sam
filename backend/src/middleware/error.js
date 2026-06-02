@@ -1,3 +1,5 @@
+import { ZodError } from 'zod';
+
 export class ApiError extends Error {
   constructor(statusCode, message, details) {
     super(message);
@@ -7,7 +9,7 @@ export class ApiError extends Error {
 }
 
 export function notFoundHandler(req, res, next) {
-  next(new ApiError(404, `Route not found: ${req.method} ${req.path}`));
+  next(new ApiError(404, `Route nicht gefunden: ${req.method} ${req.path}`));
 }
 
 export function errorHandler(error, req, res, next) {
@@ -16,14 +18,25 @@ export function errorHandler(error, req, res, next) {
     return;
   }
 
-  const statusCode = error.statusCode ?? 500;
+  const isValidationError = error instanceof ZodError;
+  const statusCode = isValidationError ? 400 : error.statusCode ?? 500;
   const payload = {
     error: {
-      message: statusCode === 500 ? 'Internal server error' : error.message,
+      message:
+        statusCode === 500
+          ? 'Interner Serverfehler.'
+          : isValidationError
+            ? validationMessage(error)
+            : error.message,
     },
   };
 
-  if (error.details) {
+  if (isValidationError) {
+    payload.error.details = error.issues.map((issue) => ({
+      field: issue.path.join('.'),
+      message: issue.message,
+    }));
+  } else if (error.details) {
     payload.error.details = error.details;
   }
 
@@ -32,4 +45,8 @@ export function errorHandler(error, req, res, next) {
   }
 
   res.status(statusCode).json(payload);
+}
+
+function validationMessage(error) {
+  return error.issues[0]?.message ?? 'Ungueltige Eingabe.';
 }

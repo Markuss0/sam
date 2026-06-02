@@ -140,7 +140,7 @@ async function findMerchant(client, body) {
     [body.merchantId ?? null, body.merchantSlug ?? null],
   );
   if (result.rowCount === 0) {
-    throw new ApiError(404, 'Merchant not found for receipt.');
+    throw new ApiError(404, 'Haendler fuer Rechnung nicht gefunden.');
   }
   return result.rows[0];
 }

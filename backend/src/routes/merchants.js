@@ -56,7 +56,7 @@ merchantsRouter.get('/:idOrSlug/products', async (req, res, next) => {
       [req.params.idOrSlug],
     );
     if (merchantResult.rowCount === 0) {
-      throw new ApiError(404, 'Merchant not found.');
+      throw new ApiError(404, 'Haendler nicht gefunden.');
     }
 
     const productsResult = await pool.query(

@@ -9,7 +9,7 @@ export async function requireAuth(req, res, next) {
     const header = req.get('authorization') ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token) {
-      throw new ApiError(401, 'Missing bearer token.');
+      throw new ApiError(401, 'Anmeldung erforderlich.');
     }
 
     const payload = jwt.verify(token, env.JWT_SECRET);
@@ -18,7 +18,7 @@ export async function requireAuth(req, res, next) {
       [payload.sub],
     );
     if (result.rowCount === 0) {
-      throw new ApiError(401, 'Invalid user token.');
+      throw new ApiError(401, 'Ungueltiger Benutzer-Token.');
     }
 
     req.user = result.rows[0];
@@ -28,6 +28,6 @@ export async function requireAuth(req, res, next) {
       next(error);
       return;
     }
-    next(new ApiError(401, 'Invalid bearer token.'));
+    next(new ApiError(401, 'Ungueltiger Authentifizierungs-Token.'));
   }
 }

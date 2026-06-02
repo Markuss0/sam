@@ -44,7 +44,7 @@ nfcRouter.post('/scan', async (req, res, next) => {
             status: 'rejected',
             reason: 'Duplicate NFC nonce.',
           });
-          throw new ApiError(409, 'Duplicate NFC scan.');
+          throw new ApiError(409, 'NFC-Scan wurde bereits verwendet.');
         }
       }
 
@@ -122,23 +122,23 @@ async function validateSecureTag(client, parsed) {
     [parsed.tagUid],
   );
   if (tagResult.rowCount === 0) {
-    throw new ApiError(404, 'NFC tag not registered.');
+    throw new ApiError(404, 'NFC-Tag ist nicht registriert.');
   }
 
   const tag = tagResult.rows[0];
   if (!tag.active || (tag.expires_at && new Date(tag.expires_at) < new Date())) {
-    throw new ApiError(403, 'NFC tag is not active.');
+    throw new ApiError(403, 'NFC-Tag ist nicht aktiv.');
   }
 
   if (tag.signature_required) {
     if (!parsed.nonce || !parsed.signature || !tag.signature_secret) {
-      throw new ApiError(400, 'Signed NFC payload required.');
+      throw new ApiError(400, 'Signierter NFC-Inhalt erforderlich.');
     }
     const expected = createHmac('sha256', tag.signature_secret)
       .update(`${parsed.tagUid}.${parsed.nonce}`)
       .digest('hex');
     if (!safeEqualHex(expected, parsed.signature)) {
-      throw new ApiError(403, 'Invalid NFC signature.');
+      throw new ApiError(403, 'Ungueltige NFC-Signatur.');
     }
   }
 
@@ -160,7 +160,10 @@ async function validateSecureTag(client, parsed) {
 
 async function validateLegacyPayload(client, parsed) {
   if (!parsed.merchantHint || !parsed.productHint) {
-    throw new ApiError(400, 'NFC payload is missing merchant or product data.');
+    throw new ApiError(
+      400,
+      'NFC-Daten enthalten keinen Haendler oder kein Produkt.',
+    );
   }
 
   const merchantSlug = slugify(parsed.merchantHint);
@@ -182,7 +185,7 @@ async function validateLegacyPayload(client, parsed) {
   );
 
   if (result.rowCount === 0) {
-    throw new ApiError(404, 'Legacy NFC merchant/product not found.');
+    throw new ApiError(404, 'Haendler oder Produkt aus NFC-Daten nicht gefunden.');
   }
 
   const row = result.rows[0];
