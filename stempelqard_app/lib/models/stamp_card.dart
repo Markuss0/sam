@@ -10,6 +10,8 @@ class StampCard {
     required this.status,
     required this.stampCount,
     required this.stampGoal,
+    this.stampNfcEnabled = true,
+    this.stampReceiptsEnabled = true,
     required this.backgroundColor,
     required this.foregroundColor,
     required this.icon,
@@ -24,6 +26,8 @@ class StampCard {
   final String status;
   final int stampCount;
   final int stampGoal;
+  final bool stampNfcEnabled;
+  final bool stampReceiptsEnabled;
   final Color backgroundColor;
   final Color foregroundColor;
   final IconData icon;
@@ -42,6 +46,8 @@ class StampCard {
     String? status,
     int? stampCount,
     int? stampGoal,
+    bool? stampNfcEnabled,
+    bool? stampReceiptsEnabled,
     Color? backgroundColor,
     Color? foregroundColor,
     IconData? icon,
@@ -56,6 +62,8 @@ class StampCard {
       status: status ?? this.status,
       stampCount: stampCount ?? this.stampCount,
       stampGoal: stampGoal ?? this.stampGoal,
+      stampNfcEnabled: stampNfcEnabled ?? this.stampNfcEnabled,
+      stampReceiptsEnabled: stampReceiptsEnabled ?? this.stampReceiptsEnabled,
       backgroundColor: backgroundColor ?? this.backgroundColor,
       foregroundColor: foregroundColor ?? this.foregroundColor,
       icon: icon ?? this.icon,

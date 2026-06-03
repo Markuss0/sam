@@ -81,6 +81,8 @@ class ReceiptService {
       final qrMismatch = qrVerification?['status'] == 'mismatch';
       final dateValidation =
           response['receiptDateValidation'] as Map<String, dynamic>?;
+      final receiptStampingDisabled =
+          response['receiptStampingDisabled'] == true;
       return StampApplyResult(
         cards: cards,
         results: [
@@ -90,6 +92,7 @@ class ReceiptService {
             message: _noStampMessage(
               qrMismatch: qrMismatch,
               dateValidation: dateValidation,
+              receiptStampingDisabled: receiptStampingDisabled,
             ),
           ),
         ],
@@ -123,7 +126,11 @@ class ReceiptService {
   String _noStampMessage({
     required bool qrMismatch,
     required Map<String, dynamic>? dateValidation,
+    required bool receiptStampingDisabled,
   }) {
+    if (receiptStampingDisabled) {
+      return 'Diese Stempelkarte akzeptiert keine Rechnungs-Stempel';
+    }
     final dateStatus = dateValidation?['status'] as String?;
     if (dateStatus == 'missing') {
       return 'Kein Rechnungsdatum erkannt, keine Stempel vergeben';

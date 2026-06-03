@@ -6,7 +6,9 @@ export async function getStampCards(client, userId) {
       SELECT
         sc.id, sc.stamp_count, sc.stamp_goal, sc.status, sc.created_at, sc.updated_at,
         m.id AS merchant_id, m.slug AS merchant_slug, m.name AS merchant_name,
-        p.id AS product_id, p.slug AS product_slug, p.name AS product_name
+        p.id AS product_id, p.slug AS product_slug, p.name AS product_name,
+        p.stamp_nfc_enabled AS product_stamp_nfc_enabled,
+        p.stamp_receipts_enabled AS product_stamp_receipts_enabled
       FROM stamp_cards sc
       JOIN merchants m ON m.id = sc.merchant_id
       JOIN products p ON p.id = sc.product_id
@@ -36,6 +38,8 @@ export function stampCardFromRow(row) {
       id: row.product_id,
       slug: row.product_slug,
       name: row.product_name,
+      stampNfcEnabled: row.product_stamp_nfc_enabled,
+      stampReceiptsEnabled: row.product_stamp_receipts_enabled,
     },
   };
 }
@@ -57,7 +61,11 @@ export async function applyStamp({
     `
       SELECT
         p.id, p.slug AS product_slug, p.stamp_goal, p.name AS product_name,
-        m.id AS merchant_id, m.slug AS merchant_slug, m.name AS merchant_name
+        p.stamp_nfc_enabled AS product_stamp_nfc_enabled,
+        p.stamp_receipts_enabled AS product_stamp_receipts_enabled,
+        m.id AS merchant_id, m.slug AS merchant_slug, m.name AS merchant_name,
+        m.stamp_nfc_enabled AS merchant_stamp_nfc_enabled,
+        m.stamp_receipts_enabled AS merchant_stamp_receipts_enabled
       FROM products p
       JOIN merchants m ON m.id = p.merchant_id
       WHERE p.id = $1 AND p.merchant_id = $2 AND p.active = true AND m.active = true
@@ -69,6 +77,23 @@ export async function applyStamp({
   }
 
   const product = productResult.rows[0];
+  if (
+    sourceType === 'nfc' &&
+    (!product.merchant_stamp_nfc_enabled ||
+      !product.product_stamp_nfc_enabled)
+  ) {
+    throw new ApiError(403, 'Diese Stempelkarte akzeptiert keine NFC-Stempel.');
+  }
+  if (
+    sourceType === 'receipt' &&
+    (!product.merchant_stamp_receipts_enabled ||
+      !product.product_stamp_receipts_enabled)
+  ) {
+    throw new ApiError(
+      403,
+      'Diese Stempelkarte akzeptiert keine Rechnungs-Stempel.',
+    );
+  }
 
   const activeCardResult = await client.query(
     `
@@ -106,7 +131,9 @@ export async function applyStamp({
       RETURNING
         id, stamp_count, stamp_goal, status, created_at, updated_at,
         $4::uuid AS merchant_id, $5::text AS merchant_slug, $6::text AS merchant_name,
-        $7::uuid AS product_id, $8::text AS product_slug, $9::text AS product_name
+        $7::uuid AS product_id, $8::text AS product_slug, $9::text AS product_name,
+        $10::boolean AS product_stamp_nfc_enabled,
+        $11::boolean AS product_stamp_receipts_enabled
     `,
     [
       card.id,
@@ -118,6 +145,8 @@ export async function applyStamp({
       product.id,
       product.product_slug,
       product.product_name,
+      product.product_stamp_nfc_enabled,
+      product.product_stamp_receipts_enabled,
     ],
   );
 

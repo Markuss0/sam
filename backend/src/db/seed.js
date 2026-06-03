@@ -22,6 +22,8 @@ const merchants = [
         slug: 'cappuccino',
         name: 'Cappuccino',
         stampGoal: 10,
+        stampNfcEnabled: true,
+        stampReceiptsEnabled: true,
         reward: {
           title: 'Gratis Cappuccino',
           description: 'Nach 10 Stempeln geht der naechste Cappuccino aufs Haus.',
@@ -31,6 +33,8 @@ const merchants = [
         slug: 'espresso',
         name: 'Espresso',
         stampGoal: 10,
+        stampNfcEnabled: true,
+        stampReceiptsEnabled: false,
         reward: {
           title: 'Gratis Espresso',
           description: 'Der 11. Espresso ist kostenlos.',
@@ -55,6 +59,8 @@ const merchants = [
         slug: 'mittagsmenue',
         name: 'Mittagsmenue',
         stampGoal: 8,
+        stampNfcEnabled: false,
+        stampReceiptsEnabled: true,
         reward: {
           title: 'Gratis Mittagsmenue',
           description: 'Ein Mittagsmenue gratis nach 8 Besuchen.',
@@ -224,13 +230,23 @@ function weekdayHours(defaultOpen, defaultClose, overrides = {}) {
 async function upsertMerchant(client, merchant) {
   const merchantResult = await client.query(
     `
-      INSERT INTO merchants (slug, name, active, logo_url, opening_hours)
-      VALUES ($1, $2, true, $3, $4::jsonb)
+      INSERT INTO merchants (
+        slug,
+        name,
+        active,
+        logo_url,
+        stamp_nfc_enabled,
+        stamp_receipts_enabled,
+        opening_hours
+      )
+      VALUES ($1, $2, true, $3, $4, $5, $6::jsonb)
       ON CONFLICT (slug)
       DO UPDATE SET
         name = EXCLUDED.name,
         active = true,
         logo_url = EXCLUDED.logo_url,
+        stamp_nfc_enabled = EXCLUDED.stamp_nfc_enabled,
+        stamp_receipts_enabled = EXCLUDED.stamp_receipts_enabled,
         opening_hours = EXCLUDED.opening_hours,
         updated_at = now()
       RETURNING id
@@ -239,6 +255,8 @@ async function upsertMerchant(client, merchant) {
       merchant.slug,
       merchant.name,
       merchant.logoUrl ?? null,
+      merchant.stampNfcEnabled ?? true,
+      merchant.stampReceiptsEnabled ?? true,
       JSON.stringify(merchant.openingHours),
     ],
   );
@@ -268,17 +286,34 @@ async function upsertMerchant(client, merchant) {
   for (const product of merchant.products) {
     const productResult = await client.query(
       `
-        INSERT INTO products (merchant_id, slug, name, stamp_goal, active)
-        VALUES ($1, $2, $3, $4, true)
+        INSERT INTO products (
+          merchant_id,
+          slug,
+          name,
+          stamp_goal,
+          stamp_nfc_enabled,
+          stamp_receipts_enabled,
+          active
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, true)
         ON CONFLICT (merchant_id, slug)
         DO UPDATE SET
           name = EXCLUDED.name,
           stamp_goal = EXCLUDED.stamp_goal,
+          stamp_nfc_enabled = EXCLUDED.stamp_nfc_enabled,
+          stamp_receipts_enabled = EXCLUDED.stamp_receipts_enabled,
           active = true,
           updated_at = now()
         RETURNING id, stamp_goal
       `,
-      [merchantId, product.slug, product.name, product.stampGoal],
+      [
+        merchantId,
+        product.slug,
+        product.name,
+        product.stampGoal,
+        product.stampNfcEnabled ?? true,
+        product.stampReceiptsEnabled ?? true,
+      ],
     );
     const productId = productResult.rows[0].id;
     let rewardId = null;

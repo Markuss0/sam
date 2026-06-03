@@ -47,12 +47,16 @@ CREATE TABLE IF NOT EXISTS merchants (
   name TEXT NOT NULL,
   active BOOLEAN NOT NULL DEFAULT true,
   logo_url TEXT,
+  stamp_nfc_enabled BOOLEAN NOT NULL DEFAULT true,
+  stamp_receipts_enabled BOOLEAN NOT NULL DEFAULT true,
   opening_hours JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS logo_url TEXT;
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS stamp_nfc_enabled BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS stamp_receipts_enabled BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS opening_hours JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS merchant_locations (
@@ -72,11 +76,16 @@ CREATE TABLE IF NOT EXISTS products (
   slug TEXT NOT NULL,
   name TEXT NOT NULL,
   stamp_goal INTEGER NOT NULL DEFAULT 10 CHECK (stamp_goal > 0),
+  stamp_nfc_enabled BOOLEAN NOT NULL DEFAULT true,
+  stamp_receipts_enabled BOOLEAN NOT NULL DEFAULT true,
   active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (merchant_id, slug)
 );
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS stamp_nfc_enabled BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS stamp_receipts_enabled BOOLEAN NOT NULL DEFAULT true;
 
 CREATE TABLE IF NOT EXISTS product_rewards (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

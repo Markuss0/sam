@@ -586,7 +586,14 @@ class _ReviewViewState extends State<_ReviewView> {
 
   List<Merchant> get _activeMerchants {
     return widget.merchants
-        .where((merchant) => merchant.active)
+        .where(
+          (merchant) =>
+              merchant.active &&
+              merchant.stampReceiptsEnabled &&
+              merchant.products.any(
+                (product) => product.active && product.stampReceiptsEnabled,
+              ),
+        )
         .toList(growable: false);
   }
 

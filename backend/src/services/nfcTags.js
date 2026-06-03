@@ -47,6 +47,12 @@ export async function validateNfcScan(client, payload) {
   if (!tag.merchant_active || !tag.product_active) {
     throw new ApiError(403, 'Haendler oder Produkt des NFC-Tags ist nicht aktiv.');
   }
+  if (!tag.merchant_stamp_nfc_enabled) {
+    throw new ApiError(403, 'Dieser Haendler vergibt keine NFC-Stempel.');
+  }
+  if (!tag.product_stamp_nfc_enabled) {
+    throw new ApiError(403, 'Diese Stempelkarte akzeptiert keine NFC-Stempel.');
+  }
   if (tag.station_id && !tag.station_active) {
     throw new ApiError(403, 'NFC-Station ist nicht aktiv.');
   }
@@ -72,6 +78,8 @@ export async function validateNfcScan(client, payload) {
       id: tag.merchant_id,
       slug: tag.merchant_slug,
       name: tag.merchant_name,
+      stampNfcEnabled: tag.merchant_stamp_nfc_enabled,
+      stampReceiptsEnabled: tag.merchant_stamp_receipts_enabled,
     },
     station: tag.station_id
       ? {
@@ -86,6 +94,8 @@ export async function validateNfcScan(client, payload) {
       id: tag.product_id,
       slug: tag.product_slug,
       name: tag.product_name,
+      stampNfcEnabled: tag.product_stamp_nfc_enabled,
+      stampReceiptsEnabled: tag.product_stamp_receipts_enabled,
     },
     reward: tag.reward_id
       ? {
@@ -145,6 +155,8 @@ async function findTag(client, tagUid) {
         m.slug AS merchant_slug,
         m.name AS merchant_name,
         m.active AS merchant_active,
+        m.stamp_nfc_enabled AS merchant_stamp_nfc_enabled,
+        m.stamp_receipts_enabled AS merchant_stamp_receipts_enabled,
         ml.id AS station_id,
         ml.address AS station_address,
         ml.city AS station_city,
@@ -154,6 +166,8 @@ async function findTag(client, tagUid) {
         p.id AS product_id,
         p.slug AS product_slug,
         p.name AS product_name,
+        p.stamp_nfc_enabled AS product_stamp_nfc_enabled,
+        p.stamp_receipts_enabled AS product_stamp_receipts_enabled,
         p.active AS product_active,
         pr.id AS reward_id,
         pr.title AS reward_title,

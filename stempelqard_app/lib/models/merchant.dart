@@ -5,6 +5,8 @@ class Merchant {
     required this.name,
     required this.active,
     this.logoUrl,
+    required this.stampNfcEnabled,
+    required this.stampReceiptsEnabled,
     required this.city,
     required this.address,
     required this.latitude,
@@ -18,6 +20,8 @@ class Merchant {
   final String name;
   final bool active;
   final String? logoUrl;
+  final bool stampNfcEnabled;
+  final bool stampReceiptsEnabled;
   final String city;
   final String address;
   final double latitude;
@@ -35,6 +39,8 @@ class Merchant {
       name: json['name'] as String,
       active: json['active'] as bool? ?? true,
       logoUrl: json['logoUrl'] as String?,
+      stampNfcEnabled: json['stampNfcEnabled'] as bool? ?? true,
+      stampReceiptsEnabled: json['stampReceiptsEnabled'] as bool? ?? true,
       city: (location?['city'] as String?) ?? '',
       address: (location?['address'] as String?) ?? '',
       latitude: ((location?['latitude'] as num?) ?? 0).toDouble(),
@@ -81,6 +87,8 @@ class MerchantProduct {
     required this.slug,
     required this.name,
     required this.stampGoal,
+    this.stampNfcEnabled = true,
+    this.stampReceiptsEnabled = true,
     required this.active,
     required this.rewards,
   });
@@ -89,6 +97,8 @@ class MerchantProduct {
   final String slug;
   final String name;
   final int stampGoal;
+  final bool stampNfcEnabled;
+  final bool stampReceiptsEnabled;
   final bool active;
   final List<MerchantReward> rewards;
 
@@ -99,6 +109,8 @@ class MerchantProduct {
       slug: json['slug'] as String,
       name: json['name'] as String,
       stampGoal: json['stampGoal'] as int,
+      stampNfcEnabled: json['stampNfcEnabled'] as bool? ?? true,
+      stampReceiptsEnabled: json['stampReceiptsEnabled'] as bool? ?? true,
       active: json['active'] as bool? ?? true,
       rewards: rewards
           .map((item) => MerchantReward.fromJson(item as Map<String, dynamic>))

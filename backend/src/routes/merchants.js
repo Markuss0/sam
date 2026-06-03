@@ -15,6 +15,8 @@ function merchantFromRow(row) {
     name: row.name,
     active: row.active,
     logoUrl: row.logo_url,
+    stampNfcEnabled: row.stamp_nfc_enabled,
+    stampReceiptsEnabled: row.stamp_receipts_enabled,
     openingHours: row.opening_hours ?? [],
     location: row.location_id
       ? {
@@ -35,6 +37,8 @@ function productFromRow(row) {
     slug: row.product_slug,
     name: row.product_name,
     stampGoal: row.stamp_goal,
+    stampNfcEnabled: row.product_stamp_nfc_enabled,
+    stampReceiptsEnabled: row.product_stamp_receipts_enabled,
     active: row.product_active,
     rewards: row.reward_id
       ? [
@@ -63,6 +67,8 @@ async function getProductsByMerchant(merchantIds) {
         p.slug AS product_slug,
         p.name AS product_name,
         p.stamp_goal,
+        p.stamp_nfc_enabled AS product_stamp_nfc_enabled,
+        p.stamp_receipts_enabled AS product_stamp_receipts_enabled,
         p.active AS product_active,
         pr.id AS reward_id,
         pr.title AS reward_title,
@@ -110,7 +116,8 @@ merchantsRouter.get('/', async (req, res, next) => {
   try {
     const result = await pool.query(`
       SELECT
-        m.id, m.slug, m.name, m.active, m.logo_url, m.opening_hours,
+        m.id, m.slug, m.name, m.active, m.logo_url,
+        m.stamp_nfc_enabled, m.stamp_receipts_enabled, m.opening_hours,
         ml.id AS location_id, ml.address, ml.city, ml.latitude, ml.longitude
       FROM merchants m
       LEFT JOIN LATERAL (
@@ -139,7 +146,7 @@ merchantsRouter.get('/', async (req, res, next) => {
 merchantsRouter.get('/:idOrSlug/products', async (req, res, next) => {
   try {
     const merchantResult = await pool.query(
-      'SELECT id, slug, name, logo_url, opening_hours FROM merchants WHERE id::text = $1 OR slug = $1',
+      'SELECT id, slug, name, logo_url, stamp_nfc_enabled, stamp_receipts_enabled, opening_hours FROM merchants WHERE id::text = $1 OR slug = $1',
       [req.params.idOrSlug],
     );
     if (merchantResult.rowCount === 0) {
@@ -153,6 +160,8 @@ merchantsRouter.get('/:idOrSlug/products', async (req, res, next) => {
           p.slug AS product_slug,
           p.name AS product_name,
           p.stamp_goal,
+          p.stamp_nfc_enabled AS product_stamp_nfc_enabled,
+          p.stamp_receipts_enabled AS product_stamp_receipts_enabled,
           p.active AS product_active,
           pr.id AS reward_id,
           pr.title AS reward_title,
@@ -195,6 +204,8 @@ merchantsRouter.get('/:idOrSlug/products', async (req, res, next) => {
         slug: merchant.slug,
         name: merchant.name,
         logoUrl: merchant.logo_url,
+        stampNfcEnabled: merchant.stamp_nfc_enabled,
+        stampReceiptsEnabled: merchant.stamp_receipts_enabled,
         openingHours: merchant.opening_hours ?? [],
       },
       products,

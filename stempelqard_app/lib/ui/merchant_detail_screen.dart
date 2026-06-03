@@ -54,6 +54,13 @@ class MerchantDetailScreen extends StatelessWidget {
           _OpeningHoursBox(hours: merchant.openingHours),
           const SizedBox(height: 18),
           const _SectionTitle(
+            icon: Icons.verified_rounded,
+            title: 'Stempelarten',
+          ),
+          const SizedBox(height: 8),
+          _StampMethodsBox(merchant: merchant),
+          const SizedBox(height: 18),
+          const _SectionTitle(
             icon: Icons.grid_view_rounded,
             title: 'Stempelkarten',
           ),
@@ -65,6 +72,7 @@ class MerchantDetailScreen extends StatelessWidget {
               (product) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _ProductCard(
+                  merchant: merchant,
                   product: product,
                   card: _matchingCard(product, merchantCards),
                 ),
@@ -290,9 +298,91 @@ class _OpeningHourRow extends StatelessWidget {
   }
 }
 
-class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.product, required this.card});
+class _StampMethodsBox extends StatelessWidget {
+  const _StampMethodsBox({required this.merchant});
 
+  final Merchant merchant;
+
+  @override
+  Widget build(BuildContext context) {
+    return _InfoBox(
+      child: Row(
+        children: [
+          Expanded(
+            child: _StampMethodPill(
+              icon: Icons.nfc_rounded,
+              label: 'NFC',
+              enabled: merchant.stampNfcEnabled,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _StampMethodPill(
+              icon: Icons.receipt_long_rounded,
+              label: 'Rechnung',
+              enabled: merchant.stampReceiptsEnabled,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StampMethodPill extends StatelessWidget {
+  const _StampMethodPill({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = enabled ? appInk : appInk.withValues(alpha: 0.42);
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color:
+            enabled
+                ? appGold.withValues(alpha: 0.22)
+                : appInk.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 19),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              enabled ? label : '$label aus',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductCard extends StatelessWidget {
+  const _ProductCard({
+    required this.merchant,
+    required this.product,
+    required this.card,
+  });
+
+  final Merchant merchant;
   final MerchantProduct product;
   final StampCard? card;
 
@@ -365,6 +455,28 @@ class _ProductCard extends StatelessWidget {
               color: appInk.withValues(alpha: 0.68),
               fontWeight: FontWeight.w700,
             ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _StampMethodPill(
+                  icon: Icons.nfc_rounded,
+                  label: 'NFC',
+                  enabled: merchant.stampNfcEnabled && product.stampNfcEnabled,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StampMethodPill(
+                  icon: Icons.receipt_long_rounded,
+                  label: 'Rechnung',
+                  enabled:
+                      merchant.stampReceiptsEnabled &&
+                      product.stampReceiptsEnabled,
+                ),
+              ),
+            ],
           ),
         ],
       ),

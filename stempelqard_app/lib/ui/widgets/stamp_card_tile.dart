@@ -18,7 +18,7 @@ class StampCardTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          height: 154 + (rowCount - 1) * 38,
+          height: 172 + (rowCount - 1) * 38,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -123,6 +123,17 @@ class StampCardTile extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  _methodText(card),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: card.foregroundColor.withValues(alpha: 0.78),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ],
             ),
           ),
@@ -130,4 +141,17 @@ class StampCardTile extends StatelessWidget {
       ),
     );
   }
+}
+
+String _methodText(StampCard card) {
+  if (card.stampNfcEnabled && card.stampReceiptsEnabled) {
+    return 'NFC + Rechnung';
+  }
+  if (card.stampNfcEnabled) {
+    return 'Nur NFC';
+  }
+  if (card.stampReceiptsEnabled) {
+    return 'Nur Rechnung';
+  }
+  return 'Stempel pausiert';
 }

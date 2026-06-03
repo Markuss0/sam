@@ -42,7 +42,9 @@ stampCardsRouter.post('/:id/redeem', async (req, res, next) => {
           SELECT
             sc.id, sc.stamp_count, sc.stamp_goal, sc.status, sc.created_at, sc.updated_at,
             m.id AS merchant_id, m.slug AS merchant_slug, m.name AS merchant_name,
-            p.id AS product_id, p.slug AS product_slug, p.name AS product_name
+            p.id AS product_id, p.slug AS product_slug, p.name AS product_name,
+            p.stamp_nfc_enabled AS product_stamp_nfc_enabled,
+            p.stamp_receipts_enabled AS product_stamp_receipts_enabled
           FROM stamp_cards sc
           JOIN merchants m ON m.id = sc.merchant_id
           JOIN products p ON p.id = sc.product_id

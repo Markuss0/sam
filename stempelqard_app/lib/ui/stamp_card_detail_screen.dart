@@ -49,6 +49,8 @@ class StampCardDetailScreen extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              const SizedBox(height: 14),
+              _MethodPills(card: card),
               const SizedBox(height: 28),
               Expanded(
                 child: GridView.builder(
@@ -109,6 +111,86 @@ class StampCardDetailScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MethodPills extends StatelessWidget {
+  const _MethodPills({required this.card});
+
+  final StampCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _MethodPill(
+            icon: Icons.nfc_rounded,
+            label: 'NFC',
+            enabled: card.stampNfcEnabled,
+            card: card,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _MethodPill(
+            icon: Icons.receipt_long_rounded,
+            label: 'Rechnung',
+            enabled: card.stampReceiptsEnabled,
+            card: card,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MethodPill extends StatelessWidget {
+  const _MethodPill({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    required this.card,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final StampCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        enabled
+            ? card.foregroundColor
+            : card.foregroundColor.withValues(alpha: 0.5);
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: card.foregroundColor.withValues(alpha: enabled ? 0.18 : 0.08),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 19),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              enabled ? label : '$label aus',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

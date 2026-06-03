@@ -17,6 +17,8 @@ StampCard stampCardFromBackend(Map<String, dynamic> json) {
     status: json['status'] as String? ?? 'active',
     stampCount: json['stampCount'] as int,
     stampGoal: json['stampGoal'] as int,
+    stampNfcEnabled: product['stampNfcEnabled'] as bool? ?? true,
+    stampReceiptsEnabled: product['stampReceiptsEnabled'] as bool? ?? true,
     backgroundColor: color,
     foregroundColor: Colors.white,
     icon: _iconFor(productName),

@@ -93,6 +93,9 @@ receiptsRouter.post('/', async (req, res, next) => {
           duplicateRisk: duplicateRisk.risk,
           qrVerification,
           receiptDateValidation,
+          receiptStampingDisabled: merchant
+            ? !merchant.stamp_receipts_enabled
+            : false,
           stampResults: [],
         };
       }
@@ -142,11 +145,17 @@ receiptsRouter.post('/', async (req, res, next) => {
 
       const receipt = receiptResult.rows[0];
       const stampResults = [];
+      let receiptStampingDisabled = merchant
+        ? !merchant.stamp_receipts_enabled
+        : false;
 
       for (const item of body.items) {
         const matchedProduct = merchant
           ? await findMatchingProduct(client, merchant.id, item.name)
           : null;
+        if (matchedProduct && !matchedProduct.stamp_receipts_enabled) {
+          receiptStampingDisabled = true;
+        }
 
         await client.query(
           `
@@ -179,6 +188,8 @@ receiptsRouter.post('/', async (req, res, next) => {
             item,
             qrValidation,
             receiptDateValidation,
+            merchant,
+            matchedProduct,
           )
         ) {
           const stampResult = await applyStamp({
@@ -203,6 +214,7 @@ receiptsRouter.post('/', async (req, res, next) => {
         duplicateRisk: duplicateRisk.risk,
         qrVerification,
         receiptDateValidation,
+        receiptStampingDisabled,
         receipt,
         stampResults,
       };
@@ -221,7 +233,7 @@ async function findMerchant(client, body) {
 
   const result = await client.query(
     `
-      SELECT id, slug, name
+      SELECT id, slug, name, stamp_nfc_enabled, stamp_receipts_enabled
       FROM merchants
       WHERE ($1::uuid IS NOT NULL AND id = $1::uuid)
         OR ($2::text IS NOT NULL AND slug = $2)
@@ -238,7 +250,7 @@ async function findMerchant(client, body) {
 async function findMatchingProduct(client, merchantId, itemName) {
   const result = await client.query(
     `
-      SELECT id, slug, name
+      SELECT id, slug, name, stamp_nfc_enabled, stamp_receipts_enabled
       FROM products
       WHERE merchant_id = $1
         AND active = true
@@ -255,8 +267,12 @@ function canAwardAutomaticStamp(
   item,
   qrValidation,
   receiptDateValidation,
+  merchant,
+  product,
 ) {
   return (
+    merchant?.stamp_receipts_enabled === true &&
+    product?.stamp_receipts_enabled === true &&
     !body.merchantSelectedManually &&
     !item.userEdited &&
     qrValidation.status !== 'mismatch' &&
