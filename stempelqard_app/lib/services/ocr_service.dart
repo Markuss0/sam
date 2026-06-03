@@ -1,7 +1,5 @@
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
-import 'receipt_parser_service.dart';
-
 class OcrService {
   Future<String> recognizeBillImage(String imagePath) async {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
@@ -12,11 +10,22 @@ class OcrService {
       if (text.isNotEmpty) {
         return text;
       }
-      return ReceiptParserService.sampleReceiptText;
+      throw const OcrException('OCR konnte keinen Text erkennen.');
+    } on OcrException {
+      rethrow;
     } catch (_) {
-      return ReceiptParserService.sampleReceiptText;
+      throw const OcrException('OCR konnte die Rechnung nicht lesen.');
     } finally {
       await recognizer.close();
     }
   }
+}
+
+class OcrException implements Exception {
+  const OcrException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

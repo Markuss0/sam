@@ -31,6 +31,7 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
   Receipt? _receipt;
   String? _cameraError;
   String? _flashError;
+  String? _ocrError;
 
   @override
   void initState() {
@@ -142,16 +143,35 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
     setState(() => _processing = true);
     try {
       final controller = _controller;
-      final text =
-          controller != null && controller.value.isInitialized
-              ? await _scanWithCamera(controller)
-              : ReceiptParserService.sampleReceiptText;
+      if (controller == null || !controller.value.isInitialized) {
+        throw const OcrException('Kamera ist noch nicht bereit.');
+      }
+
+      final text = await _scanWithCamera(controller);
       if (_flashOn) {
         await _setFlash(false);
       }
       final receipt = await widget.receiptParserService.parseText(text);
       if (mounted) {
-        setState(() => _receipt = receipt);
+        setState(() {
+          _receipt = receipt;
+          _ocrError = null;
+        });
+      }
+    } on OcrException catch (error) {
+      if (mounted) {
+        setState(() => _ocrError = error.message);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        const message = 'OCR konnte nicht gestartet werden.';
+        setState(() => _ocrError = message);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) {
@@ -254,6 +274,7 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
                 busy: _processing,
                 cameraError: _cameraError,
                 flashError: _flashError,
+                ocrError: _ocrError,
                 onCapture: _capture,
               ),
             ),
@@ -449,12 +470,14 @@ class _CaptureBar extends StatelessWidget {
     required this.busy,
     required this.cameraError,
     required this.flashError,
+    required this.ocrError,
     required this.onCapture,
   });
 
   final bool busy;
   final String? cameraError;
   final String? flashError;
+  final String? ocrError;
   final VoidCallback onCapture;
 
   @override
@@ -477,9 +500,7 @@ class _CaptureBar extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              cameraError == null
-                  ? flashError ?? 'OCR bereit'
-                  : 'Demo-Rechnung',
+              cameraError ?? ocrError ?? flashError ?? 'OCR bereit',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(

@@ -1,24 +1,16 @@
 import '../models/receipt.dart';
 
 class ReceiptParserService {
-  static const sampleReceiptText = '''
-Kaffeeplatz
-1x Cappuccino 3,90
-2x Croissant 6,20
-1x Espresso 2,80
-Total 12,90
-''';
-
   Future<Receipt> parseText(String rawText) async {
     await Future<void>.delayed(const Duration(milliseconds: 260));
-    final text = rawText.trim().isEmpty ? sampleReceiptText : rawText;
+    final text = rawText.trim();
     final items = _parseItems(text);
     final scannedAt = DateTime.now();
 
     return Receipt(
       id: 'receipt-${DateTime.now().millisecondsSinceEpoch}',
       rawText: text,
-      items: items.isEmpty ? _fallbackItems() : items,
+      items: items,
       scannedAt: scannedAt,
       billNumber: _parseBillNumber(text),
       issuedAt: _parseIssuedAt(text, fallbackYear: scannedAt.year),
@@ -170,22 +162,5 @@ Total 12,90
           return part[0].toUpperCase() + part.substring(1).toLowerCase();
         })
         .join(' ');
-  }
-
-  List<ReceiptItem> _fallbackItems() {
-    return const [
-      ReceiptItem(
-        name: 'Cappuccino',
-        quantity: 1,
-        unitPrice: 3.90,
-        totalPrice: 3.90,
-      ),
-      ReceiptItem(
-        name: 'Croissant',
-        quantity: 2,
-        unitPrice: 3.10,
-        totalPrice: 6.20,
-      ),
-    ];
   }
 }
