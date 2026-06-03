@@ -26,8 +26,8 @@ class ReceiptService {
         if (receipt.billNumber != null) 'billNumber': receipt.billNumber,
         'rawText': receipt.rawText,
         if (receipt.total != null) 'total': receipt.total,
-        'scannedAt':
-            (receipt.issuedAt ?? receipt.scannedAt).toUtc().toIso8601String(),
+        if (receipt.issuedAt != null)
+          'scannedAt': receipt.issuedAt!.toUtc().toIso8601String(),
         'items':
             receipt.items
                 .map(
@@ -79,16 +79,18 @@ class ReceiptService {
       final qrVerification =
           response['qrVerification'] as Map<String, dynamic>?;
       final qrMismatch = qrVerification?['status'] == 'mismatch';
+      final dateValidation =
+          response['receiptDateValidation'] as Map<String, dynamic>?;
       return StampApplyResult(
         cards: cards,
         results: [
           StampResult(
             card: null,
             addedStamps: 0,
-            message:
-                qrMismatch
-                    ? 'QR-Code passt nicht zur OCR, keine Stempel vergeben'
-                    : 'Rechnung gespeichert, keine passenden Karten gefunden',
+            message: _noStampMessage(
+              qrMismatch: qrMismatch,
+              dateValidation: dateValidation,
+            ),
           ),
         ],
       );
@@ -116,5 +118,28 @@ class ReceiptService {
       }
     }
     return null;
+  }
+
+  String _noStampMessage({
+    required bool qrMismatch,
+    required Map<String, dynamic>? dateValidation,
+  }) {
+    final dateStatus = dateValidation?['status'] as String?;
+    if (dateStatus == 'missing') {
+      return 'Kein Rechnungsdatum erkannt, keine Stempel vergeben';
+    }
+    if (dateStatus == 'too_old') {
+      return 'Rechnung ist aelter als 24 Stunden, keine Stempel vergeben';
+    }
+    if (dateStatus == 'future') {
+      return 'Rechnungsdatum liegt in der Zukunft, keine Stempel vergeben';
+    }
+    if (dateStatus == 'mismatch') {
+      return 'QR-Datum passt nicht zur OCR, keine Stempel vergeben';
+    }
+    if (qrMismatch) {
+      return 'QR-Code passt nicht zur OCR, keine Stempel vergeben';
+    }
+    return 'Rechnung gespeichert, keine passenden Karten gefunden';
   }
 }

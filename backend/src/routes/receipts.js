@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { withTransaction } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ApiError } from '../middleware/error.js';
+import { purgeExpiredReceipts } from '../services/receiptRetention.js';
 import { applyStamp } from '../services/stampCards.js';
 import { normalizeName } from '../utils/normalize.js';
 
@@ -38,12 +39,19 @@ receiptsRouter.post('/', async (req, res, next) => {
   try {
     const body = receiptSchema.parse(req.body);
     const result = await withTransaction(async (client) => {
+      await purgeExpiredReceipts(client);
+
       const merchant = await findMerchant(client, body);
       const ocrHash = hashOcrText(body.rawText);
       const qrPayload = normalizeQrPayload(body.qrPayload);
       const qrHash = qrPayload ? hashQrPayload(qrPayload) : null;
       const qrFields = qrPayload ? parseReceiptQrPayload(qrPayload) : {};
-      const effectiveBody = receiptBodyWithQrFallback(body, qrFields);
+      const ocrFields = extractReceiptFieldsFromOcr(body.rawText);
+      const effectiveBody = receiptBodyWithTrustedFields(
+        body,
+        qrFields,
+        ocrFields,
+      );
       const fieldHash = buildReceiptFieldHash({
         userId: req.user.id,
         body: effectiveBody,
@@ -54,6 +62,12 @@ receiptsRouter.post('/', async (req, res, next) => {
         body,
         merchant,
         qrFields,
+        ocrFields,
+      });
+      const qrVerification = qrValidation;
+      const receiptDateValidation = validateReceiptDate({
+        qrFields,
+        ocrFields,
       });
       const receiptHash = buildReceiptHash({
         userId: req.user.id,
@@ -78,6 +92,7 @@ receiptsRouter.post('/', async (req, res, next) => {
           duplicateOf: duplicateRisk.receipt,
           duplicateRisk: duplicateRisk.risk,
           qrVerification,
+          receiptDateValidation,
           stampResults: [],
         };
       }
@@ -95,14 +110,15 @@ receiptsRouter.post('/', async (req, res, next) => {
             qr_payload,
             qr_fields,
             qr_validation,
+            receipt_date_validation,
             bill_number,
             raw_text,
             total,
             scanned_at,
             merchant_selected_manually
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, $14, $15)
-          RETURNING id, receipt_hash, ocr_hash, field_hash, qr_hash, qr_format, qr_fields, qr_validation, bill_number, total, scanned_at, merchant_selected_manually, created_at
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16)
+          RETURNING id, receipt_hash, ocr_hash, field_hash, qr_hash, qr_format, qr_fields, qr_validation, receipt_date_validation, bill_number, total, scanned_at, merchant_selected_manually, created_at, expires_at
         `,
         [
           req.user.id,
@@ -115,6 +131,7 @@ receiptsRouter.post('/', async (req, res, next) => {
           qrPayload,
           JSON.stringify(qrFields),
           JSON.stringify(qrValidation),
+          JSON.stringify(receiptDateValidation),
           effectiveBody.billNumber ?? null,
           body.rawText,
           effectiveBody.total ?? null,
@@ -155,7 +172,15 @@ receiptsRouter.post('/', async (req, res, next) => {
           ],
         );
 
-        if (matchedProduct && canAwardAutomaticStamp(body, item, qrValidation)) {
+        if (
+          matchedProduct &&
+          canAwardAutomaticStamp(
+            body,
+            item,
+            qrValidation,
+            receiptDateValidation,
+          )
+        ) {
           const stampResult = await applyStamp({
             client,
             userId: req.user.id,
@@ -177,6 +202,7 @@ receiptsRouter.post('/', async (req, res, next) => {
         duplicate: false,
         duplicateRisk: duplicateRisk.risk,
         qrVerification,
+        receiptDateValidation,
         receipt,
         stampResults,
       };
@@ -224,11 +250,17 @@ async function findMatchingProduct(client, merchantId, itemName) {
   return result.rows[0] ?? null;
 }
 
-function canAwardAutomaticStamp(body, item, qrValidation) {
+function canAwardAutomaticStamp(
+  body,
+  item,
+  qrValidation,
+  receiptDateValidation,
+) {
   return (
     !body.merchantSelectedManually &&
     !item.userEdited &&
-    qrValidation.status !== 'mismatch'
+    qrValidation.status !== 'mismatch' &&
+    receiptDateValidation.eligibleForAutomaticStamp === true
   );
 }
 
@@ -288,11 +320,11 @@ function normalizeQrPayload(payload) {
   return normalized === '' ? null : normalized;
 }
 
-function receiptBodyWithQrFallback(body, qrFields) {
+function receiptBodyWithTrustedFields(body, qrFields, ocrFields) {
   return {
     ...body,
     billNumber: qrFields.billNumber ?? body.billNumber,
-    scannedAt: qrFields.scannedAt ?? body.scannedAt,
+    scannedAt: qrFields.scannedAt ?? ocrFields.scannedAt ?? null,
     total: qrFields.total ?? body.total,
   };
 }
@@ -467,7 +499,7 @@ function fieldsFromObject(source, type) {
   };
 }
 
-function validateQrAgainstReceipt({ body, merchant, qrFields }) {
+function validateQrAgainstReceipt({ body, merchant, qrFields, ocrFields }) {
   if (!qrFields || Object.keys(qrFields).length === 0) {
     return { status: 'not_present', mismatches: [], checks: {} };
   }
@@ -496,7 +528,7 @@ function validateQrAgainstReceipt({ body, merchant, qrFields }) {
     }
   }
 
-  const bodyDate = receiptDateKey(body.scannedAt);
+  const bodyDate = receiptDateKey(ocrFields.scannedAt);
   const qrDate = receiptDateKey(qrFields.scannedAt);
   if (bodyDate !== '' && qrDate !== '') {
     checks.scannedAt = bodyDate === qrDate;
@@ -516,6 +548,141 @@ function validateQrAgainstReceipt({ body, merchant, qrFields }) {
     status: mismatches.length === 0 ? 'matched' : 'mismatch',
     mismatches,
     checks,
+  };
+}
+
+function extractReceiptFieldsFromOcr(rawText) {
+  const dateCandidate = extractReceiptDateFromOcr(rawText);
+  return {
+    scannedAt: dateCandidate?.date.toISOString() ?? null,
+    source: dateCandidate ? 'ocr' : null,
+    matchedText: dateCandidate?.matchedText ?? null,
+    confidence: dateCandidate?.confidence ?? 'missing',
+  };
+}
+
+function extractReceiptDateFromOcr(rawText) {
+  const lines = String(rawText ?? '').split(/\r?\n/);
+  const candidates = [];
+  const datePatterns = [
+    /\b((?:[0-2]?\d|3[01])[./-](?:0?[1-9]|1[0-2])(?:[./-](?:(?:20)?\d{2}))?(?:\s+(?:[0-2]?\d):[0-5]\d(?::[0-5]\d)?)?)\b/g,
+    /\b((?:20)\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:[0-2]?\d|3[01])(?:[ T]+(?:[0-2]?\d):[0-5]\d(?::[0-5]\d)?)?)\b/g,
+  ];
+
+  lines.forEach((line, lineIndex) => {
+    for (const pattern of datePatterns) {
+      pattern.lastIndex = 0;
+      let match = pattern.exec(line);
+      while (match) {
+        const value = match[1];
+        const nearbyText = [lines[lineIndex - 1], line, lines[lineIndex + 1]]
+          .filter(Boolean)
+          .join(' ');
+        const nearbyTime = /\b([0-2]?\d:[0-5]\d(?::[0-5]\d)?)\b/.exec(
+          nearbyText,
+        )?.[1];
+        const valueWithTime = /\b[0-2]?\d:[0-5]\d/.test(value)
+          ? value
+          : `${value}${nearbyTime ? ` ${nearbyTime}` : ''}`;
+        const date = parseReceiptDate(valueWithTime);
+        if (date) {
+          const hasLabel =
+            /\b(datum|date|zeit|time|beleg|bon|rechnung|receipt)\b/i.test(
+              line,
+            );
+          const hasTime = /\b[0-2]?\d:[0-5]\d/.test(valueWithTime);
+          candidates.push({
+            date,
+            matchedText: valueWithTime,
+            confidence: hasLabel || hasTime ? 'high' : 'medium',
+            score: (hasLabel ? 2 : 0) + (hasTime ? 2 : 0),
+            lineIndex,
+          });
+        }
+        match = pattern.exec(line);
+      }
+    }
+  });
+
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  candidates.sort((a, b) => {
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    if (b.date.getTime() !== a.date.getTime()) {
+      return b.date.getTime() - a.date.getTime();
+    }
+    return a.lineIndex - b.lineIndex;
+  });
+
+  return candidates[0];
+}
+
+function validateReceiptDate({ qrFields, ocrFields, now = new Date() }) {
+  const maxAgeMs = 24 * 60 * 60 * 1000;
+  const futureToleranceMs = 10 * 60 * 1000;
+  const qrDate = parseDate(qrFields.scannedAt);
+  const ocrDate = parseDate(ocrFields.scannedAt);
+  const selectedDate = qrDate ?? ocrDate;
+  const source = qrDate ? 'qr' : ocrDate ? 'ocr' : null;
+  const base = {
+    source,
+    qrDate: qrDate?.toISOString() ?? null,
+    ocrDate: ocrDate?.toISOString() ?? null,
+    receiptDate: selectedDate?.toISOString() ?? null,
+    maxAgeHours: 24,
+    futureToleranceMinutes: 10,
+  };
+
+  if (!selectedDate) {
+    return {
+      ...base,
+      status: 'missing',
+      reason: 'receipt_date_missing',
+      eligibleForAutomaticStamp: false,
+    };
+  }
+
+  if (
+    qrDate &&
+    ocrDate &&
+    receiptDateKey(qrDate) !== receiptDateKey(ocrDate)
+  ) {
+    return {
+      ...base,
+      status: 'mismatch',
+      reason: 'qr_ocr_date_mismatch',
+      eligibleForAutomaticStamp: false,
+    };
+  }
+
+  const ageMs = now.getTime() - selectedDate.getTime();
+  if (ageMs > maxAgeMs) {
+    return {
+      ...base,
+      status: 'too_old',
+      reason: 'receipt_date_older_than_24h',
+      eligibleForAutomaticStamp: false,
+    };
+  }
+
+  if (ageMs < -futureToleranceMs) {
+    return {
+      ...base,
+      status: 'future',
+      reason: 'receipt_date_in_future',
+      eligibleForAutomaticStamp: false,
+    };
+  }
+
+  return {
+    ...base,
+    status: 'valid',
+    reason: null,
+    eligibleForAutomaticStamp: true,
   };
 }
 

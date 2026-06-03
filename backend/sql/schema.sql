@@ -213,13 +213,15 @@ CREATE TABLE IF NOT EXISTS receipts (
   qr_payload TEXT,
   qr_fields JSONB NOT NULL DEFAULT '{}'::jsonb,
   qr_validation JSONB NOT NULL DEFAULT '{}'::jsonb,
+  receipt_date_validation JSONB NOT NULL DEFAULT '{}'::jsonb,
   bill_number TEXT,
   raw_text TEXT NOT NULL,
   total NUMERIC(10, 2),
   scanned_at TIMESTAMPTZ,
   merchant_selected_manually BOOLEAN NOT NULL DEFAULT false,
   duplicate_of UUID REFERENCES receipts(id) ON DELETE SET NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '24 hours')
 );
 
 ALTER TABLE receipts ADD COLUMN IF NOT EXISTS ocr_hash TEXT;
@@ -229,7 +231,19 @@ ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_format TEXT;
 ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_payload TEXT;
 ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_fields JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_validation JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS receipt_date_validation JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE receipts ADD COLUMN IF NOT EXISTS merchant_selected_manually BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+
+UPDATE receipts
+SET expires_at = created_at + interval '24 hours'
+WHERE expires_at IS NULL;
+
+ALTER TABLE receipts ALTER COLUMN expires_at SET DEFAULT (now() + interval '24 hours');
+ALTER TABLE receipts ALTER COLUMN expires_at SET NOT NULL;
+
+DELETE FROM receipts
+WHERE expires_at <= now();
 
 UPDATE receipts
 SET ocr_hash = encode(
@@ -272,6 +286,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS receipts_user_qr_hash_unique
   WHERE qr_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS receipts_user_merchant_scanned_idx ON receipts(user_id, merchant_id, scanned_at);
 CREATE INDEX IF NOT EXISTS receipts_user_bill_number_idx ON receipts(user_id, bill_number);
+CREATE INDEX IF NOT EXISTS receipts_expires_at_idx ON receipts(expires_at);
 CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_id_idx ON nfc_scan_logs(user_id);
 CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_created_idx ON nfc_scan_logs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS nfc_scan_logs_ip_created_idx ON nfc_scan_logs(ip_address, created_at DESC);
