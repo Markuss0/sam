@@ -13,10 +13,12 @@ class MapScreen extends StatefulWidget {
     super.key,
     required this.merchants,
     required this.stampCards,
+    required this.enableLocationSorting,
   });
 
   final List<Merchant> merchants;
   final List<StampCard> stampCards;
+  final bool enableLocationSorting;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -32,9 +34,11 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _loadUserLocation(moveMap: true),
-    );
+    if (widget.enableLocationSorting) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _loadUserLocation(moveMap: true),
+      );
+    }
   }
 
   @override
@@ -50,10 +54,20 @@ class _MapScreenState extends State<MapScreen> {
     if (!stillVisible) {
       _selectedMerchant = null;
     }
+
+    if (!widget.enableLocationSorting && _userLocation != null) {
+      _userLocation = null;
+    } else if (widget.enableLocationSorting &&
+        !oldWidget.enableLocationSorting &&
+        _userLocation == null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _loadUserLocation(moveMap: true),
+      );
+    }
   }
 
   Future<void> _loadUserLocation({bool moveMap = false}) async {
-    if (_loadingLocation) {
+    if (_loadingLocation || !widget.enableLocationSorting) {
       return;
     }
 
@@ -244,30 +258,35 @@ class _MapScreenState extends State<MapScreen> {
               Positioned(
                 top: 12,
                 right: 12,
-                child: IconButton.filled(
-                  onPressed:
-                      _loadingLocation
-                          ? null
-                          : () => _loadUserLocation(moveMap: true),
-                  tooltip: 'Standort',
-                  style: IconButton.styleFrom(
-                    backgroundColor: appInk,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: appInk.withValues(alpha: 0.44),
-                    fixedSize: const Size.square(46),
-                  ),
-                  icon:
-                      _loadingLocation
-                          ? const SizedBox(
-                            width: 19,
-                            height: 19,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.3,
-                              color: Colors.white,
+                child:
+                    widget.enableLocationSorting
+                        ? IconButton.filled(
+                          onPressed:
+                              _loadingLocation
+                                  ? null
+                                  : () => _loadUserLocation(moveMap: true),
+                          tooltip: 'Standort',
+                          style: IconButton.styleFrom(
+                            backgroundColor: appInk,
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: appInk.withValues(
+                              alpha: 0.44,
                             ),
-                          )
-                          : const Icon(Icons.my_location_rounded),
-                ),
+                            fixedSize: const Size.square(46),
+                          ),
+                          icon:
+                              _loadingLocation
+                                  ? const SizedBox(
+                                    width: 19,
+                                    height: 19,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.3,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                  : const Icon(Icons.my_location_rounded),
+                        )
+                        : const SizedBox.shrink(),
               ),
               if (_locationMessage != null)
                 Positioned(

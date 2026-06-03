@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_user.dart';
 import '../models/merchant.dart';
@@ -46,6 +47,11 @@ class StempelqardState extends ChangeNotifier {
   bool authReady = false;
   bool isLoading = false;
   bool isAuthenticating = false;
+  bool useLocationForMap = true;
+  bool sendReceiptQrPayload = true;
+
+  static const _useLocationForMapKey = 'sam.privacy.useLocationForMap';
+  static const _sendReceiptQrPayloadKey = 'sam.privacy.sendReceiptQrPayload';
 
   bool get isAuthenticated => user != null;
 
@@ -54,6 +60,7 @@ class StempelqardState extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await _loadPrivacySettings();
       final session = await authService.restoreSession();
       user = session?.user;
       if (session == null) {
@@ -121,6 +128,20 @@ class StempelqardState extends ChangeNotifier {
       isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> setUseLocationForMap(bool value) async {
+    useLocationForMap = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_useLocationForMapKey, value);
+  }
+
+  Future<void> setSendReceiptQrPayload(bool value) async {
+    sendReceiptQrPayload = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_sendReceiptQrPayloadKey, value);
   }
 
   Future<void> _authenticate(Future<AuthSession> Function() action) async {
@@ -192,9 +213,11 @@ class StempelqardState extends ChangeNotifier {
   }
 
   Future<StampApplyResult> applyReceipt(Receipt receipt) async {
+    final submittedReceipt =
+        sendReceiptQrPayload ? receipt : receipt.copyWith(clearQrCode: true);
     final result = await receiptService.submitReceipt(
       currentCards: stampCards,
-      receipt: receipt,
+      receipt: submittedReceipt,
     );
     stampCards = result.cards;
     lastActivity = _activityText(result);
@@ -239,6 +262,12 @@ class StempelqardState extends ChangeNotifier {
       (value, item) => value + item.addedStamps,
     );
     return '$count Stempel hinzugefuegt';
+  }
+
+  Future<void> _loadPrivacySettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    useLocationForMap = prefs.getBool(_useLocationForMapKey) ?? true;
+    sendReceiptQrPayload = prefs.getBool(_sendReceiptQrPayloadKey) ?? true;
   }
 
   @override

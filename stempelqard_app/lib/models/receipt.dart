@@ -40,13 +40,14 @@ class Receipt {
     String? billNumber,
     DateTime? issuedAt,
     double? total,
+    bool clearQrCode = false,
   }) {
     return Receipt(
       id: id ?? this.id,
       rawText: rawText ?? this.rawText,
       items: items ?? this.items,
       scannedAt: scannedAt ?? this.scannedAt,
-      qrCode: qrCode ?? this.qrCode,
+      qrCode: clearQrCode ? null : qrCode ?? this.qrCode,
       merchantId: merchantId ?? this.merchantId,
       merchantSlug: merchantSlug ?? this.merchantSlug,
       merchantName: merchantName ?? this.merchantName,

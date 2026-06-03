@@ -7,6 +7,7 @@ import '../state/stempelqard_state.dart';
 import '../theme/app_theme.dart';
 import 'bill_scanner_screen.dart';
 import 'map_screen.dart';
+import 'profile_settings_screen.dart';
 import 'stamp_card_detail_screen.dart';
 import 'widgets/nfc_status_pill.dart';
 import 'widgets/stamp_card_tile.dart';
@@ -111,6 +112,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileSettingsScreen(appState: widget.appState),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -123,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 _selectedTab == 0
                     ? _CardsTab(
                       state: state,
+                      onSettings: _openSettings,
                       onCardTap: (card) {
                         Navigator.of(context).push(
                           MaterialPageRoute(
@@ -135,7 +145,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         );
                       },
                     )
-                    : _MapTab(state: state),
+                    : _MapTab(state: state, onSettings: _openSettings),
           ),
           bottomNavigationBar: _BottomNav(
             selectedTab: _selectedTab,
@@ -149,10 +159,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 }
 
 class _CardsTab extends StatelessWidget {
-  const _CardsTab({required this.state, required this.onCardTap});
+  const _CardsTab({
+    required this.state,
+    required this.onCardTap,
+    required this.onSettings,
+  });
 
   final StempelqardState state;
   final ValueChanged<StampCard> onCardTap;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +180,7 @@ class _CardsTab extends StatelessWidget {
             lastActivity: state.lastActivity,
             title: 'Stempelkarten',
             showSort: true,
-            onLogout: state.logout,
+            onSettings: onSettings,
           ),
         ),
         if (state.isLoading)
@@ -190,9 +205,10 @@ class _CardsTab extends StatelessWidget {
 }
 
 class _MapTab extends StatelessWidget {
-  const _MapTab({required this.state});
+  const _MapTab({required this.state, required this.onSettings});
 
   final StempelqardState state;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -204,7 +220,7 @@ class _MapTab extends StatelessWidget {
           lastActivity: state.lastActivity,
           title: 'Karte',
           showSort: false,
-          onLogout: state.logout,
+          onSettings: onSettings,
         ),
         Expanded(
           child:
@@ -213,6 +229,7 @@ class _MapTab extends StatelessWidget {
                   : MapScreen(
                     merchants: state.merchants,
                     stampCards: state.stampCards,
+                    enableLocationSorting: state.useLocationForMap,
                   ),
         ),
       ],
@@ -227,7 +244,7 @@ class _Header extends StatelessWidget {
     required this.lastActivity,
     required this.title,
     required this.showSort,
-    required this.onLogout,
+    required this.onSettings,
   });
 
   final NfcListenStatus status;
@@ -235,7 +252,7 @@ class _Header extends StatelessWidget {
   final String? lastActivity;
   final String title;
   final bool showSort;
-  final VoidCallback onLogout;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -258,9 +275,9 @@ class _Header extends StatelessWidget {
                 ),
               ),
               IconButton(
-                onPressed: onLogout,
-                tooltip: 'Abmelden',
-                icon: const Icon(Icons.logout_rounded),
+                onPressed: onSettings,
+                tooltip: 'Profil',
+                icon: const Icon(Icons.person_rounded),
               ),
             ],
           ),
