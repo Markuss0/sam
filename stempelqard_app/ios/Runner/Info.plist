@@ -28,6 +28,8 @@
 	<string>SAM liest NFC-Stempel, wenn die App geoeffnet ist.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>SAM nutzt die Kamera zum Scannen von Rechnungen.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SAM nutzt deinen Standort, um Haendler nach Entfernung zu sortieren.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
