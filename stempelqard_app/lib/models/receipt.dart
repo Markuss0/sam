@@ -4,6 +4,7 @@ class Receipt {
     required this.rawText,
     required this.items,
     required this.scannedAt,
+    this.qrCode,
     this.merchantId,
     this.merchantSlug,
     this.merchantName,
@@ -17,6 +18,7 @@ class Receipt {
   final String rawText;
   final List<ReceiptItem> items;
   final DateTime scannedAt;
+  final ReceiptQrCode? qrCode;
   final String? merchantId;
   final String? merchantSlug;
   final String? merchantName;
@@ -30,6 +32,7 @@ class Receipt {
     String? rawText,
     List<ReceiptItem>? items,
     DateTime? scannedAt,
+    ReceiptQrCode? qrCode,
     String? merchantId,
     String? merchantSlug,
     String? merchantName,
@@ -43,6 +46,7 @@ class Receipt {
       rawText: rawText ?? this.rawText,
       items: items ?? this.items,
       scannedAt: scannedAt ?? this.scannedAt,
+      qrCode: qrCode ?? this.qrCode,
       merchantId: merchantId ?? this.merchantId,
       merchantSlug: merchantSlug ?? this.merchantSlug,
       merchantName: merchantName ?? this.merchantName,
@@ -53,6 +57,13 @@ class Receipt {
       total: total ?? this.total,
     );
   }
+}
+
+class ReceiptQrCode {
+  const ReceiptQrCode({required this.payload, this.format});
+
+  final String payload;
+  final String? format;
 }
 
 class ReceiptItem {

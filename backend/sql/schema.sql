@@ -204,6 +204,12 @@ CREATE TABLE IF NOT EXISTS receipts (
   merchant_id UUID REFERENCES merchants(id) ON DELETE SET NULL,
   receipt_hash TEXT NOT NULL,
   ocr_hash TEXT NOT NULL,
+  field_hash TEXT,
+  qr_hash TEXT,
+  qr_format TEXT,
+  qr_payload TEXT,
+  qr_fields JSONB NOT NULL DEFAULT '{}'::jsonb,
+  qr_validation JSONB NOT NULL DEFAULT '{}'::jsonb,
   bill_number TEXT,
   raw_text TEXT NOT NULL,
   total NUMERIC(10, 2),
@@ -214,6 +220,12 @@ CREATE TABLE IF NOT EXISTS receipts (
 );
 
 ALTER TABLE receipts ADD COLUMN IF NOT EXISTS ocr_hash TEXT;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS field_hash TEXT;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_hash TEXT;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_format TEXT;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_payload TEXT;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_fields JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS qr_validation JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE receipts ADD COLUMN IF NOT EXISTS merchant_selected_manually BOOLEAN NOT NULL DEFAULT false;
 
 UPDATE receipts
@@ -250,6 +262,11 @@ CREATE INDEX IF NOT EXISTS products_merchant_id_idx ON products(merchant_id);
 CREATE INDEX IF NOT EXISTS product_rewards_product_id_idx ON product_rewards(product_id);
 CREATE INDEX IF NOT EXISTS receipts_user_id_idx ON receipts(user_id);
 CREATE INDEX IF NOT EXISTS receipts_user_ocr_hash_idx ON receipts(user_id, ocr_hash);
+CREATE INDEX IF NOT EXISTS receipts_user_field_hash_idx ON receipts(user_id, field_hash)
+  WHERE field_hash IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS receipts_user_qr_hash_unique
+  ON receipts(user_id, qr_hash)
+  WHERE qr_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS receipts_user_merchant_scanned_idx ON receipts(user_id, merchant_id, scanned_at);
 CREATE INDEX IF NOT EXISTS receipts_user_bill_number_idx ON receipts(user_id, bill_number);
 CREATE INDEX IF NOT EXISTS nfc_scan_logs_user_id_idx ON nfc_scan_logs(user_id);

@@ -7,6 +7,7 @@ import '../models/receipt.dart';
 import '../services/receipt_image_processor.dart';
 import '../services/ocr_service.dart';
 import '../services/receipt_parser_service.dart';
+import '../services/receipt_qr_service.dart';
 import '../theme/app_theme.dart';
 
 class BillScannerScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class BillScannerScreen extends StatefulWidget {
 }
 
 class _BillScannerScreenState extends State<BillScannerScreen> {
+  final ReceiptQrService _receiptQrService = const ReceiptQrService();
   CameraController? _controller;
   Future<void>? _cameraSetup;
   bool _processing = false;
@@ -150,11 +152,14 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
         throw const OcrException('Kamera ist noch nicht bereit.');
       }
 
-      final text = await _scanWithCamera(controller);
+      final scan = await _scanWithCamera(controller);
       if (_flashOn) {
         await _setFlash(false);
       }
-      final receipt = await widget.receiptParserService.parseText(text);
+      final parsedReceipt = await widget.receiptParserService.parseText(
+        scan.text,
+      );
+      final receipt = parsedReceipt.copyWith(qrCode: scan.qrCode);
       if (mounted) {
         setState(() {
           _receipt = receipt;
@@ -183,15 +188,20 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
     }
   }
 
-  Future<String> _scanWithCamera(CameraController controller) async {
+  Future<_ReceiptScanResult> _scanWithCamera(
+    CameraController controller,
+  ) async {
     final previewSize = MediaQuery.sizeOf(context);
     final picture = await controller.takePicture();
+    var qrCode = await _receiptQrService.scanImage(picture.path);
     final ocrImagePath = await ReceiptImageProcessor.prepareForOcr(
       imagePath: picture.path,
       previewSize: previewSize,
       cropToGuide: true,
     );
-    return widget.ocrService.recognizeBillImage(ocrImagePath);
+    qrCode ??= await _receiptQrService.scanImage(ocrImagePath);
+    final text = await widget.ocrService.recognizeBillImage(ocrImagePath);
+    return _ReceiptScanResult(text: text, qrCode: qrCode);
   }
 
   @override
@@ -287,6 +297,13 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
       ),
     );
   }
+}
+
+class _ReceiptScanResult {
+  const _ReceiptScanResult({required this.text, required this.qrCode});
+
+  final String text;
+  final ReceiptQrCode? qrCode;
 }
 
 class _CameraBody extends StatelessWidget {
@@ -623,7 +640,8 @@ class _ReviewViewState extends State<_ReviewView> {
         _receipt.merchantName != null ||
         _receipt.billNumber != null ||
         _receipt.issuedAt != null ||
-        _receipt.total != null;
+        _receipt.total != null ||
+        _receipt.qrCode != null;
     final activeMerchants = _activeMerchants;
     final needsMerchant =
         _showMerchantPicker &&
@@ -768,6 +786,12 @@ class _ReceiptSummary extends StatelessWidget {
           icon: Icons.payments_rounded,
           label: 'Summe',
           value: '${_formatMoney(receipt.total!)} EUR',
+        ),
+      if (receipt.qrCode != null)
+        _SummaryLine(
+          icon: Icons.qr_code_rounded,
+          label: 'QR',
+          value: receipt.qrCode!.format ?? 'Erkannt',
         ),
     ];
 

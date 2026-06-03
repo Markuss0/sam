@@ -21,6 +21,8 @@ class ReceiptService {
         if (receipt.merchantId == null && merchantSlug != null)
           'merchantSlug': merchantSlug,
         if (receipt.merchantSelectedManually) 'merchantSelectedManually': true,
+        if (receipt.qrCode != null) 'qrPayload': receipt.qrCode!.payload,
+        if (receipt.qrCode?.format != null) 'qrFormat': receipt.qrCode!.format,
         if (receipt.billNumber != null) 'billNumber': receipt.billNumber,
         'rawText': receipt.rawText,
         if (receipt.total != null) 'total': receipt.total,
@@ -74,13 +76,19 @@ class ReceiptService {
     }
 
     if (results.isEmpty) {
+      final qrVerification =
+          response['qrVerification'] as Map<String, dynamic>?;
+      final qrMismatch = qrVerification?['status'] == 'mismatch';
       return StampApplyResult(
         cards: cards,
-        results: const [
+        results: [
           StampResult(
             card: null,
             addedStamps: 0,
-            message: 'Rechnung gespeichert, keine passenden Karten gefunden',
+            message:
+                qrMismatch
+                    ? 'QR-Code passt nicht zur OCR, keine Stempel vergeben'
+                    : 'Rechnung gespeichert, keine passenden Karten gefunden',
           ),
         ],
       );

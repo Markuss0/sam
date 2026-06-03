@@ -15,6 +15,8 @@ const receiptSchema = z.object({
   merchantId: z.string().uuid().optional(),
   merchantSlug: z.string().min(1).optional(),
   merchantSelectedManually: z.boolean().default(false),
+  qrPayload: z.string().trim().min(1).max(4096).optional(),
+  qrFormat: z.string().trim().min(1).max(64).optional(),
   billNumber: z.string().min(1).optional(),
   rawText: z.string().min(1),
   total: z.number().nonnegative().optional(),
@@ -38,9 +40,24 @@ receiptsRouter.post('/', async (req, res, next) => {
     const result = await withTransaction(async (client) => {
       const merchant = await findMerchant(client, body);
       const ocrHash = hashOcrText(body.rawText);
+      const qrPayload = normalizeQrPayload(body.qrPayload);
+      const qrHash = qrPayload ? hashQrPayload(qrPayload) : null;
+      const qrFields = qrPayload ? parseReceiptQrPayload(qrPayload) : {};
+      const effectiveBody = receiptBodyWithQrFallback(body, qrFields);
+      const fieldHash = buildReceiptFieldHash({
+        userId: req.user.id,
+        body: effectiveBody,
+        merchantId: merchant?.id,
+        qrHash,
+      });
+      const qrValidation = validateQrAgainstReceipt({
+        body,
+        merchant,
+        qrFields,
+      });
       const receiptHash = buildReceiptHash({
         userId: req.user.id,
-        body,
+        body: effectiveBody,
         merchantId: merchant?.id,
         ocrHash,
       });
@@ -48,15 +65,19 @@ receiptsRouter.post('/', async (req, res, next) => {
       const duplicateRisk = await findDuplicateRisk(client, {
         userId: req.user.id,
         merchantId: merchant?.id ?? null,
-        body,
+        body: effectiveBody,
         receiptHash,
         ocrHash,
+        fieldHash,
+        qrHash,
+        qrFields,
       });
       if (duplicateRisk.duplicate) {
         return {
           duplicate: true,
           duplicateOf: duplicateRisk.receipt,
           duplicateRisk: duplicateRisk.risk,
+          qrVerification,
           stampResults: [],
         };
       }
@@ -68,24 +89,36 @@ receiptsRouter.post('/', async (req, res, next) => {
             merchant_id,
             receipt_hash,
             ocr_hash,
+            field_hash,
+            qr_hash,
+            qr_format,
+            qr_payload,
+            qr_fields,
+            qr_validation,
             bill_number,
             raw_text,
             total,
             scanned_at,
             merchant_selected_manually
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-          RETURNING id, receipt_hash, ocr_hash, bill_number, total, scanned_at, merchant_selected_manually, created_at
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, $14, $15)
+          RETURNING id, receipt_hash, ocr_hash, field_hash, qr_hash, qr_format, qr_fields, qr_validation, bill_number, total, scanned_at, merchant_selected_manually, created_at
         `,
         [
           req.user.id,
           merchant?.id ?? null,
           receiptHash,
           ocrHash,
-          body.billNumber ?? null,
+          fieldHash,
+          qrHash,
+          body.qrFormat ?? null,
+          qrPayload,
+          JSON.stringify(qrFields),
+          JSON.stringify(qrValidation),
+          effectiveBody.billNumber ?? null,
           body.rawText,
-          body.total ?? null,
-          body.scannedAt ?? null,
+          effectiveBody.total ?? null,
+          effectiveBody.scannedAt ?? null,
           body.merchantSelectedManually,
         ],
       );
@@ -122,7 +155,7 @@ receiptsRouter.post('/', async (req, res, next) => {
           ],
         );
 
-        if (matchedProduct && canAwardAutomaticStamp(body, item)) {
+        if (matchedProduct && canAwardAutomaticStamp(body, item, qrValidation)) {
           const stampResult = await applyStamp({
             client,
             userId: req.user.id,
@@ -143,6 +176,7 @@ receiptsRouter.post('/', async (req, res, next) => {
       return {
         duplicate: false,
         duplicateRisk: duplicateRisk.risk,
+        qrVerification,
         receipt,
         stampResults,
       };
@@ -190,8 +224,12 @@ async function findMatchingProduct(client, merchantId, itemName) {
   return result.rows[0] ?? null;
 }
 
-function canAwardAutomaticStamp(body, item) {
-  return !body.merchantSelectedManually && !item.userEdited;
+function canAwardAutomaticStamp(body, item, qrValidation) {
+  return (
+    !body.merchantSelectedManually &&
+    !item.userEdited &&
+    qrValidation.status !== 'mismatch'
+  );
 }
 
 function buildReceiptHash({ userId, body, merchantId, ocrHash }) {
@@ -210,35 +248,318 @@ function buildReceiptHash({ userId, body, merchantId, ocrHash }) {
   return hash.digest('hex');
 }
 
+function buildReceiptFieldHash({ userId, body, merchantId, qrHash }) {
+  if (qrHash) {
+    return createHash('sha256')
+      .update(`${userId}|qr|${qrHash}`)
+      .digest('hex');
+  }
+
+  const billNumber = normalizeBillNumber(body.billNumber);
+  const dateKey = receiptDateKey(body.scannedAt);
+  const total = normalizeTotal(body.total);
+  if (!merchantId || billNumber === '' || dateKey === '' || total === '') {
+    return null;
+  }
+
+  const hash = createHash('sha256');
+  hash.update(userId);
+  hash.update('|');
+  hash.update(merchantId);
+  hash.update('|');
+  hash.update(billNumber);
+  hash.update('|');
+  hash.update(dateKey);
+  hash.update('|');
+  hash.update(total);
+  return hash.digest('hex');
+}
+
 function hashOcrText(rawText) {
   return createHash('sha256').update(normalizeOcrText(rawText)).digest('hex');
 }
 
+function hashQrPayload(payload) {
+  return createHash('sha256').update(normalizeQrPayload(payload)).digest('hex');
+}
+
+function normalizeQrPayload(payload) {
+  const normalized = String(payload ?? '').replace(/\s+/g, ' ').trim();
+  return normalized === '' ? null : normalized;
+}
+
+function receiptBodyWithQrFallback(body, qrFields) {
+  return {
+    ...body,
+    billNumber: qrFields.billNumber ?? body.billNumber,
+    scannedAt: qrFields.scannedAt ?? body.scannedAt,
+    total: qrFields.total ?? body.total,
+  };
+}
+
+function parseReceiptQrPayload(payload) {
+  const normalized = normalizeQrPayload(payload);
+  if (!normalized) {
+    return {};
+  }
+
+  if (normalized.startsWith('_R1-AT')) {
+    return parseRksvPayload(normalized);
+  }
+
+  const jsonFields = parseJsonQrPayload(normalized);
+  if (jsonFields) {
+    return jsonFields;
+  }
+
+  const urlFields = parseUrlQrPayload(normalized);
+  if (urlFields) {
+    return urlFields;
+  }
+
+  const keyValueFields = parseKeyValueQrPayload(normalized);
+  if (keyValueFields) {
+    return keyValueFields;
+  }
+
+  return {
+    type: 'raw',
+    parsed: false,
+  };
+}
+
+function parseJsonQrPayload(payload) {
+  if (!payload.startsWith('{') && !payload.startsWith('[')) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(payload);
+    if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
+      return null;
+    }
+    return fieldsFromObject(parsed, 'json');
+  } catch {
+    return null;
+  }
+}
+
+function parseUrlQrPayload(payload) {
+  try {
+    const url = new URL(payload);
+    const fields = {};
+    for (const [key, value] of url.searchParams.entries()) {
+      fields[key] = value;
+    }
+    if (Object.keys(fields).length === 0) {
+      return null;
+    }
+    return fieldsFromObject(fields, 'url');
+  } catch {
+    return null;
+  }
+}
+
+function parseKeyValueQrPayload(payload) {
+  const fields = {};
+  for (const part of payload.split(/[|;&\n]+/)) {
+    const match = /^\s*([^:=]+)\s*[:=]\s*(.+?)\s*$/.exec(part);
+    if (!match) {
+      continue;
+    }
+    fields[match[1]] = match[2];
+  }
+  if (Object.keys(fields).length === 0) {
+    return null;
+  }
+  return fieldsFromObject(fields, 'key_value');
+}
+
+function parseRksvPayload(payload) {
+  const parts = payload.split('_').filter((part) => part !== '');
+  const amountParts = parts.slice(4, 9);
+  const amounts = amountParts
+    .map((value) => parseMoney(value))
+    .filter((value) => value !== null);
+  const total =
+    amounts.length === 0
+      ? null
+      : roundMoney(amounts.reduce((sum, value) => sum + value, 0));
+
+  return {
+    type: 'rksv',
+    parsed: true,
+    registerId: parts[1] ?? null,
+    billNumber: parts[2] ?? null,
+    scannedAt: parseReceiptDate(parts[3])?.toISOString() ?? null,
+    total,
+    certificateSerial: parts[10] ?? null,
+    previousSignature: parts[11] ?? null,
+    signature: parts[12] ?? null,
+  };
+}
+
+function fieldsFromObject(source, type) {
+  const normalized = new Map();
+  for (const [key, value] of Object.entries(source)) {
+    normalized.set(normalizeKey(key), value);
+  }
+
+  const dateValue = firstValue(normalized, [
+    'datetime',
+    'timestamp',
+    'time',
+    'date',
+    'datum',
+    'belegdatum',
+  ]);
+  const separateDate = firstValue(normalized, ['date', 'datum', 'belegdatum']);
+  const separateTime = firstValue(normalized, ['time', 'zeit', 'uhrzeit']);
+  const scannedAt =
+    parseReceiptDate(dateValue)?.toISOString() ??
+    parseReceiptDate(`${separateDate ?? ''} ${separateTime ?? ''}`)
+      ?.toISOString() ??
+    null;
+
+  return {
+    type,
+    parsed: true,
+    merchantId:
+      firstValue(normalized, ['merchantid', 'merchant', 'haendlerid']) ?? null,
+    registerId:
+      firstValue(normalized, ['registerid', 'register', 'kasse', 'kassenid']) ??
+      null,
+    billNumber:
+      firstValue(normalized, [
+        'billnumber',
+        'billno',
+        'bill',
+        'belegnummer',
+        'belegnr',
+        'beleg',
+        'bonnummer',
+        'bonnr',
+        'bon',
+        'receiptnumber',
+        'receiptno',
+        'receipt',
+        'invoicenumber',
+        'invoiceno',
+        'invoice',
+        'rechnungsnummer',
+        'rechnungsnr',
+        'rechnung',
+      ]) ?? null,
+    scannedAt,
+    total: parseMoney(
+      firstValue(normalized, [
+        'total',
+        'summe',
+        'gesamt',
+        'gesamtbetrag',
+        'amount',
+        'betrag',
+        'zahlbetrag',
+      ]),
+    ),
+    signature:
+      firstValue(normalized, ['signature', 'signatur', 'sig', 'token']) ?? null,
+  };
+}
+
+function validateQrAgainstReceipt({ body, merchant, qrFields }) {
+  if (!qrFields || Object.keys(qrFields).length === 0) {
+    return { status: 'not_present', mismatches: [], checks: {} };
+  }
+  if (qrFields.parsed !== true) {
+    return { status: 'payload_only', mismatches: [], checks: {} };
+  }
+
+  const mismatches = [];
+  const checks = {};
+
+  const bodyBillNumber = normalizeBillNumber(body.billNumber);
+  const qrBillNumber = normalizeBillNumber(qrFields.billNumber);
+  if (bodyBillNumber !== '' && qrBillNumber !== '') {
+    checks.billNumber = bodyBillNumber === qrBillNumber;
+    if (!checks.billNumber) {
+      mismatches.push('bill_number');
+    }
+  }
+
+  const bodyTotal = normalizeTotal(body.total);
+  const qrTotal = normalizeTotal(qrFields.total);
+  if (bodyTotal !== '' && qrTotal !== '') {
+    checks.total = bodyTotal === qrTotal;
+    if (!checks.total) {
+      mismatches.push('total');
+    }
+  }
+
+  const bodyDate = receiptDateKey(body.scannedAt);
+  const qrDate = receiptDateKey(qrFields.scannedAt);
+  if (bodyDate !== '' && qrDate !== '') {
+    checks.scannedAt = bodyDate === qrDate;
+    if (!checks.scannedAt) {
+      mismatches.push('date_time');
+    }
+  }
+
+  if (merchant && qrFields.merchantId) {
+    checks.merchant = String(qrFields.merchantId) === merchant.id;
+    if (!checks.merchant) {
+      mismatches.push('merchant');
+    }
+  }
+
+  return {
+    status: mismatches.length === 0 ? 'matched' : 'mismatch',
+    mismatches,
+    checks,
+  };
+}
+
+function firstValue(values, keys) {
+  for (const key of keys) {
+    const value = values.get(key);
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      return String(value).trim();
+    }
+  }
+  return null;
+}
+
 async function findDuplicateRisk(
   client,
-  { userId, merchantId, body, receiptHash, ocrHash },
+  { userId, merchantId, body, receiptHash, ocrHash, fieldHash, qrHash, qrFields },
 ) {
   const candidatesResult = await client.query(
     `
-      SELECT id, receipt_hash, ocr_hash, merchant_id, bill_number, total, scanned_at, created_at
+      SELECT id, receipt_hash, ocr_hash, field_hash, qr_hash, merchant_id, bill_number, total, scanned_at, created_at
       FROM receipts
       WHERE user_id = $1
         AND (
           receipt_hash = $2
           OR ocr_hash = $3
-          OR ($4::uuid IS NOT NULL AND merchant_id = $4::uuid)
-          OR ($4::uuid IS NULL AND merchant_id IS NULL)
+          OR ($4::text IS NOT NULL AND field_hash = $4)
+          OR ($5::text IS NOT NULL AND qr_hash = $5)
+          OR ($6::uuid IS NOT NULL AND merchant_id = $6::uuid)
+          OR ($6::uuid IS NULL AND merchant_id IS NULL)
         )
       ORDER BY created_at DESC
       LIMIT 100
     `,
-    [userId, receiptHash, ocrHash, merchantId],
+    [userId, receiptHash, ocrHash, fieldHash, qrHash, merchantId],
   );
 
   let best = {
     score: 0,
     reasons: [],
-    checkedFields: duplicateCheckFields(body, merchantId, ocrHash),
+    checkedFields: duplicateCheckFields(body, merchantId, ocrHash, {
+      fieldHash,
+      qrHash,
+      qrFields,
+    }),
   };
   let duplicateReceipt = null;
 
@@ -248,6 +569,9 @@ async function findDuplicateRisk(
       body,
       receiptHash,
       ocrHash,
+      fieldHash,
+      qrHash,
+      qrFields,
     });
     if (risk.score > best.score) {
       best = risk;
@@ -262,14 +586,47 @@ async function findDuplicateRisk(
   };
 }
 
-function scoreDuplicateRisk(receipt, { merchantId, body, receiptHash, ocrHash }) {
+function scoreDuplicateRisk(
+  receipt,
+  { merchantId, body, receiptHash, ocrHash, fieldHash, qrHash, qrFields },
+) {
   const reasons = [];
   if (receipt.receipt_hash === receiptHash) {
     reasons.push('receipt_hash');
     return {
       score: 100,
       reasons,
-      checkedFields: duplicateCheckFields(body, merchantId, ocrHash),
+      checkedFields: duplicateCheckFields(body, merchantId, ocrHash, {
+        fieldHash,
+        qrHash,
+        qrFields,
+      }),
+    };
+  }
+
+  if (qrHash && receipt.qr_hash === qrHash) {
+    reasons.push('qr_hash');
+    return {
+      score: 100,
+      reasons,
+      checkedFields: duplicateCheckFields(body, merchantId, ocrHash, {
+        fieldHash,
+        qrHash,
+        qrFields,
+      }),
+    };
+  }
+
+  if (fieldHash && receipt.field_hash === fieldHash) {
+    reasons.push('field_hash');
+    return {
+      score: 100,
+      reasons,
+      checkedFields: duplicateCheckFields(body, merchantId, ocrHash, {
+        fieldHash,
+        qrHash,
+        qrFields,
+      }),
     };
   }
 
@@ -320,7 +677,11 @@ function scoreDuplicateRisk(receipt, { merchantId, body, receiptHash, ocrHash })
   return {
     score: Math.min(score, 100),
     reasons,
-    checkedFields: duplicateCheckFields(body, merchantId, ocrHash),
+    checkedFields: duplicateCheckFields(body, merchantId, ocrHash, {
+      fieldHash,
+      qrHash,
+      qrFields,
+    }),
   };
 }
 
@@ -343,14 +704,88 @@ function scoreReceiptTime(existingScannedAt, incomingScannedAt) {
   return { score: 0, reason: null };
 }
 
-function duplicateCheckFields(body, merchantId, ocrHash) {
+function duplicateCheckFields(
+  body,
+  merchantId,
+  ocrHash,
+  { fieldHash = null, qrHash = null, qrFields = {} } = {},
+) {
   return {
     merchantId,
     billNumber: body.billNumber ?? null,
     scannedAt: body.scannedAt ?? null,
     total: body.total ?? null,
     ocrHash,
+    fieldHash,
+    qrHash,
+    qrFields,
   };
+}
+
+function normalizeKey(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function parseMoney(value) {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  let normalized = String(value).trim();
+  const lastComma = normalized.lastIndexOf(',');
+  const lastDot = normalized.lastIndexOf('.');
+
+  if (lastComma >= 0 && lastDot >= 0) {
+    const decimalIndex = Math.max(lastComma, lastDot);
+    const whole = normalized.slice(0, decimalIndex).replace(/[,.]/g, '');
+    const cents = normalized.slice(decimalIndex + 1);
+    normalized = `${whole}.${cents}`;
+  } else if (lastComma >= 0) {
+    normalized = normalized.replace(/\./g, '').replace(',', '.');
+  } else {
+    normalized = normalized.replace(/,/g, '');
+  }
+
+  const number = Number(normalized);
+  return Number.isFinite(number) ? roundMoney(number) : null;
+}
+
+function roundMoney(value) {
+  return Math.round(value * 100) / 100;
+}
+
+function parseReceiptDate(value) {
+  if (!value) {
+    return null;
+  }
+
+  const text = String(value).trim();
+  const austrianMatch =
+    /\b([0-2]?\d|3[01])[./-](0?[1-9]|1[0-2])(?:[./-]((?:20)?\d{2}))?(?:\s+([0-2]?\d):([0-5]\d)(?::([0-5]\d))?)?\b/.exec(
+      text,
+    );
+  if (austrianMatch) {
+    let year = Number(austrianMatch[3] ?? new Date().getFullYear());
+    if (year < 100) {
+      year += 2000;
+    }
+    const date = new Date(
+      year,
+      Number(austrianMatch[2]) - 1,
+      Number(austrianMatch[1]),
+      Number(austrianMatch[4] ?? 0),
+      Number(austrianMatch[5] ?? 0),
+      Number(austrianMatch[6] ?? 0),
+    );
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  return parseDate(text);
 }
 
 function normalizeOcrText(rawText) {
