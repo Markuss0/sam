@@ -12,6 +12,10 @@ const merchants = [
     city: 'Wien',
     latitude: 48.2006,
     longitude: 16.3501,
+    openingHours: weekdayHours('07:30', '18:30', {
+      6: ['08:30', '17:00'],
+      7: null,
+    }),
     products: [
       {
         slug: 'cappuccino',
@@ -40,6 +44,10 @@ const merchants = [
     city: 'Wien',
     latitude: 48.1962,
     longitude: 16.3608,
+    openingHours: weekdayHours('11:00', '22:00', {
+      6: ['10:00', '22:00'],
+      7: ['10:00', '18:00'],
+    }),
     products: [
       {
         slug: 'mittagsmenue',
@@ -59,6 +67,10 @@ const merchants = [
     city: 'Wien',
     latitude: 48.2038,
     longitude: 16.3923,
+    openingHours: weekdayHours('06:30', '18:00', {
+      6: ['07:00', '13:00'],
+      7: null,
+    }),
     products: [
       {
         slug: 'croissant',
@@ -78,6 +90,10 @@ const merchants = [
     city: 'Graz',
     latitude: 47.0731,
     longitude: 15.4317,
+    openingHours: weekdayHours('07:30', '19:00', {
+      6: ['08:00', '18:00'],
+      7: ['09:00', '16:00'],
+    }),
     products: [
       {
         slug: 'flat-white',
@@ -106,6 +122,10 @@ const merchants = [
     city: 'Graz',
     latitude: 47.0714,
     longitude: 15.4386,
+    openingHours: weekdayHours('10:30', '21:00', {
+      6: ['10:30', '22:00'],
+      7: ['10:30', '17:00'],
+    }),
     products: [
       {
         slug: 'lunch-bowl',
@@ -125,6 +145,10 @@ const merchants = [
     city: 'Fuerstenfeld',
     latitude: 47.0514,
     longitude: 16.0790,
+    openingHours: weekdayHours('06:00', '18:00', {
+      6: ['06:30', '12:30'],
+      7: null,
+    }),
     products: [
       {
         slug: 'kaffee-und-kipferl',
@@ -144,6 +168,10 @@ const merchants = [
     city: 'Fuerstenfeld',
     latitude: 47.0107,
     longitude: 16.1075,
+    openingHours: weekdayHours('09:00', '20:00', {
+      6: ['09:00', '20:00'],
+      7: ['09:00', '20:00'],
+    }),
     products: [
       {
         slug: 'smoothie',
@@ -167,16 +195,35 @@ const merchants = [
   },
 ];
 
+function weekdayHours(defaultOpen, defaultClose, overrides = {}) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const dayOfWeek = index + 1;
+    const override = Object.prototype.hasOwnProperty.call(overrides, dayOfWeek)
+      ? overrides[dayOfWeek]
+      : [defaultOpen, defaultClose];
+    return {
+      dayOfWeek,
+      closed: override === null,
+      opensAt: override === null ? null : override[0],
+      closesAt: override === null ? null : override[1],
+    };
+  });
+}
+
 async function upsertMerchant(client, merchant) {
   const merchantResult = await client.query(
     `
-      INSERT INTO merchants (slug, name, active)
-      VALUES ($1, $2, true)
+      INSERT INTO merchants (slug, name, active, opening_hours)
+      VALUES ($1, $2, true, $3::jsonb)
       ON CONFLICT (slug)
-      DO UPDATE SET name = EXCLUDED.name, active = true, updated_at = now()
+      DO UPDATE SET
+        name = EXCLUDED.name,
+        active = true,
+        opening_hours = EXCLUDED.opening_hours,
+        updated_at = now()
       RETURNING id
     `,
-    [merchant.slug, merchant.name],
+    [merchant.slug, merchant.name, JSON.stringify(merchant.openingHours)],
   );
   const merchantId = merchantResult.rows[0].id;
 

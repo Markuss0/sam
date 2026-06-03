@@ -210,7 +210,10 @@ class _MapTab extends StatelessWidget {
           child:
               state.isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : MapScreen(merchants: state.merchants),
+                  : MapScreen(
+                    merchants: state.merchants,
+                    stampCards: state.stampCards,
+                  ),
         ),
       ],
     );

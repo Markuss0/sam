@@ -4,12 +4,19 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/merchant.dart';
+import '../models/stamp_card.dart';
 import '../theme/app_theme.dart';
+import 'merchant_detail_screen.dart';
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key, required this.merchants});
+  const MapScreen({
+    super.key,
+    required this.merchants,
+    required this.stampCards,
+  });
 
   final List<Merchant> merchants;
+  final List<StampCard> stampCards;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -119,6 +126,18 @@ class _MapScreenState extends State<MapScreen> {
         14.6,
       );
     }
+  }
+
+  void _openMerchantDetail(_MerchantDistance item) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder:
+            (_) => MerchantDetailScreen(
+              merchant: item.merchant,
+              stampCards: widget.stampCards,
+            ),
+      ),
+    );
   }
 
   List<_MerchantDistance> _sortedMerchants() {
@@ -262,7 +281,10 @@ class _MapScreenState extends State<MapScreen> {
                   left: 12,
                   right: 12,
                   bottom: 12,
-                  child: _MerchantDetails(item: selectedItem),
+                  child: _MerchantDetails(
+                    item: selectedItem,
+                    onOpen: () => _openMerchantDetail(selectedItem),
+                  ),
                 ),
             ],
           ),
@@ -432,9 +454,10 @@ class _LocationMessage extends StatelessWidget {
 }
 
 class _MerchantDetails extends StatelessWidget {
-  const _MerchantDetails({required this.item});
+  const _MerchantDetails({required this.item, required this.onOpen});
 
   final _MerchantDistance item;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -518,6 +541,12 @@ class _MerchantDetails extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filledTonal(
+            onPressed: onOpen,
+            tooltip: 'Details',
+            icon: const Icon(Icons.chevron_right_rounded),
           ),
         ],
       ),
