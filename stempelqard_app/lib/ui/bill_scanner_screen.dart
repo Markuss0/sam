@@ -24,8 +24,11 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
   CameraController? _controller;
   Future<void>? _cameraSetup;
   bool _processing = false;
+  bool _flashOn = false;
+  bool _flashBusy = false;
   Receipt? _receipt;
   String? _cameraError;
+  String? _flashError;
 
   @override
   void initState() {
@@ -56,10 +59,72 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
         enableAudio: false,
       );
       await controller.initialize();
-      _controller = controller;
+      try {
+        await controller.setFlashMode(FlashMode.off);
+      } catch (_) {
+        // Some devices expose the camera but not a controllable torch.
+      }
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _controller = controller;
+        _cameraError = null;
+      });
     } catch (error) {
-      _cameraError = error.toString();
+      if (mounted) {
+        setState(() => _cameraError = error.toString());
+      } else {
+        _cameraError = error.toString();
+      }
     }
+  }
+
+  Future<void> _setFlash(bool enabled) async {
+    final controller = _controller;
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        _flashBusy ||
+        _processing) {
+      return;
+    }
+
+    setState(() {
+      _flashBusy = true;
+      _flashError = null;
+    });
+
+    try {
+      await controller.setFlashMode(enabled ? FlashMode.torch : FlashMode.off);
+      if (mounted) {
+        setState(() {
+          _flashOn = enabled;
+          _flashError = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _flashOn = false;
+          _flashError = 'Blitz nicht verfuegbar';
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_flashError!)));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _flashBusy = false);
+      }
+    }
+  }
+
+  Future<void> _toggleFlash() async {
+    if (_processing) {
+      return;
+    }
+    await _setFlash(!_flashOn);
   }
 
   Future<void> _capture() async {
@@ -74,6 +139,9 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
           controller != null && controller.value.isInitialized
               ? await _scanWithCamera(controller)
               : ReceiptParserService.sampleReceiptText;
+      if (_flashOn) {
+        await _setFlash(false);
+      }
       final receipt = await widget.receiptParserService.parseText(text);
       if (mounted) {
         setState(() => _receipt = receipt);
@@ -107,6 +175,7 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
         children: [
           Positioned.fill(child: _CameraBody(setup: _cameraSetup)),
           const Positioned.fill(child: _ScannerScrim()),
+          const Positioned.fill(child: _ReceiptGuideOverlay()),
           Positioned(
             left: 10,
             right: 10,
@@ -130,7 +199,33 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
                     ),
                   ),
                   const Spacer(),
-                  const SizedBox(width: 48),
+                  IconButton.filledTonal(
+                    onPressed:
+                        _controller?.value.isInitialized == true &&
+                                !_flashBusy &&
+                                !_processing
+                            ? _toggleFlash
+                            : null,
+                    tooltip: _flashOn ? 'Blitz aus' : 'Blitz ein',
+                    style: IconButton.styleFrom(
+                      backgroundColor:
+                          _flashOn
+                              ? appCoral
+                              : Colors.white.withValues(alpha: 0.88),
+                      foregroundColor: _flashOn ? Colors.white : appInk,
+                      disabledBackgroundColor: Colors.white.withValues(
+                        alpha: 0.34,
+                      ),
+                      disabledForegroundColor: Colors.white70,
+                    ),
+                    icon: Icon(
+                      _flashBusy
+                          ? Icons.more_horiz_rounded
+                          : _flashOn
+                          ? Icons.flash_on_rounded
+                          : Icons.flash_off_rounded,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -145,6 +240,7 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
               child: _CaptureBar(
                 busy: _processing,
                 cameraError: _cameraError,
+                flashError: _flashError,
                 onCapture: _capture,
               ),
             ),
@@ -250,21 +346,115 @@ class _ScannerScrim extends StatelessWidget {
   }
 }
 
+class _ReceiptGuideOverlay extends StatelessWidget {
+  const _ReceiptGuideOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(child: CustomPaint(painter: _ReceiptGuidePainter()));
+  }
+}
+
+class _ReceiptGuidePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final horizontalInset = (size.width * 0.10).clamp(24.0, 44.0).toDouble();
+    final guideWidth = size.width - horizontalInset * 2;
+    final guideHeight =
+        (guideWidth * 1.42)
+            .clamp(size.height * 0.46, size.height * 0.58)
+            .toDouble();
+    final top = size.height * 0.17;
+    final rect = Rect.fromLTWH(horizontalInset, top, guideWidth, guideHeight);
+    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(18));
+
+    final borderPaint =
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.34)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4;
+    canvas.drawRRect(rrect, borderPaint);
+
+    final cornerPaint =
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..strokeCap = StrokeCap.round;
+    const corner = 42.0;
+    const inset = 2.0;
+
+    final left = rect.left + inset;
+    final right = rect.right - inset;
+    final topY = rect.top + inset;
+    final bottom = rect.bottom - inset;
+
+    canvas.drawLine(
+      Offset(left, topY + corner),
+      Offset(left, topY),
+      cornerPaint,
+    );
+    canvas.drawLine(
+      Offset(left, topY),
+      Offset(left + corner, topY),
+      cornerPaint,
+    );
+
+    canvas.drawLine(
+      Offset(right - corner, topY),
+      Offset(right, topY),
+      cornerPaint,
+    );
+    canvas.drawLine(
+      Offset(right, topY),
+      Offset(right, topY + corner),
+      cornerPaint,
+    );
+
+    canvas.drawLine(
+      Offset(left, bottom - corner),
+      Offset(left, bottom),
+      cornerPaint,
+    );
+    canvas.drawLine(
+      Offset(left, bottom),
+      Offset(left + corner, bottom),
+      cornerPaint,
+    );
+
+    canvas.drawLine(
+      Offset(right - corner, bottom),
+      Offset(right, bottom),
+      cornerPaint,
+    );
+    canvas.drawLine(
+      Offset(right, bottom - corner),
+      Offset(right, bottom),
+      cornerPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class _CaptureBar extends StatelessWidget {
   const _CaptureBar({
     required this.busy,
     required this.cameraError,
+    required this.flashError,
     required this.onCapture,
   });
 
   final bool busy;
   final String? cameraError;
+  final String? flashError;
   final VoidCallback onCapture;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 86,
+      height: 108,
       padding: const EdgeInsets.symmetric(horizontal: 18),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -281,7 +471,9 @@ class _CaptureBar extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              cameraError == null ? 'OCR bereit' : 'Demo-Rechnung',
+              cameraError == null
+                  ? flashError ?? 'OCR bereit'
+                  : 'Demo-Rechnung',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -296,19 +488,19 @@ class _CaptureBar extends StatelessWidget {
             style: IconButton.styleFrom(
               backgroundColor: appCoral,
               foregroundColor: Colors.white,
-              fixedSize: const Size.square(58),
+              fixedSize: const Size.square(78),
             ),
             icon:
                 busy
                     ? const SizedBox(
-                      width: 22,
-                      height: 22,
+                      width: 26,
+                      height: 26,
                       child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
+                        strokeWidth: 2.8,
                         color: Colors.white,
                       ),
                     )
-                    : const Icon(Icons.photo_camera_rounded),
+                    : const Icon(Icons.photo_camera_rounded, size: 34),
           ),
         ],
       ),
@@ -367,21 +559,46 @@ class _ReviewView extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: FilledButton.icon(
-                  onPressed: onDone,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: appInk,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 54,
+                      child: OutlinedButton.icon(
+                        onPressed: onBack,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: appInk,
+                          side: BorderSide(
+                            color: appInk.withValues(alpha: 0.28),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Neu scannen'),
+                      ),
                     ),
                   ),
-                  icon: const Icon(Icons.check_rounded),
-                  label: const Text('Speichern'),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 54,
+                      child: FilledButton.icon(
+                        onPressed: onDone,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: appInk,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        icon: const Icon(Icons.check_rounded),
+                        label: const Text('Speichern'),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
