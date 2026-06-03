@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/merchant.dart';
 import '../models/stamp_card.dart';
 import '../theme/app_theme.dart';
+import 'widgets/merchant_logo.dart';
 
 class MerchantDetailScreen extends StatelessWidget {
   const MerchantDetailScreen({
@@ -124,7 +125,13 @@ class _MerchantHeader extends StatelessWidget {
               color: appCoral,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.storefront_rounded, color: appInk),
+            child: MerchantLogo(
+              name: merchant.name,
+              logoUrl: merchant.logoUrl,
+              size: 54,
+              backgroundColor: appCoral,
+              foregroundColor: appInk,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(

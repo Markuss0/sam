@@ -4,6 +4,7 @@ class Merchant {
     required this.slug,
     required this.name,
     required this.active,
+    this.logoUrl,
     required this.city,
     required this.address,
     required this.latitude,
@@ -16,6 +17,7 @@ class Merchant {
   final String slug;
   final String name;
   final bool active;
+  final String? logoUrl;
   final String city;
   final String address;
   final double latitude;
@@ -32,6 +34,7 @@ class Merchant {
       slug: json['slug'] as String,
       name: json['name'] as String,
       active: json['active'] as bool? ?? true,
+      logoUrl: json['logoUrl'] as String?,
       city: (location?['city'] as String?) ?? '',
       address: (location?['address'] as String?) ?? '',
       latitude: ((location?['latitude'] as num?) ?? 0).toDouble(),

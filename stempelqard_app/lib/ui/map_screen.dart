@@ -7,6 +7,7 @@ import '../models/merchant.dart';
 import '../models/stamp_card.dart';
 import '../theme/app_theme.dart';
 import 'merchant_detail_screen.dart';
+import 'widgets/merchant_logo.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({
@@ -382,8 +383,9 @@ class _MerchantMarker extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
+          padding: EdgeInsets.all(selected ? 4 : 3),
           decoration: BoxDecoration(
-            color: selected ? appInk : appCoral,
+            color: selected ? appInk : Colors.white,
             shape: BoxShape.circle,
             border: Border.all(color: appPaper, width: selected ? 4 : 3),
             boxShadow: const [
@@ -394,10 +396,13 @@ class _MerchantMarker extends StatelessWidget {
               ),
             ],
           ),
-          child: Icon(
-            Icons.storefront_rounded,
-            color: selected ? Colors.white : appInk,
-            size: 25,
+          child: MerchantLogo(
+            name: merchant.name,
+            logoUrl: merchant.logoUrl,
+            size: selected ? 38 : 42,
+            shape: BoxShape.circle,
+            backgroundColor: appCoral,
+            foregroundColor: appInk,
           ),
         ),
       ),
@@ -501,10 +506,16 @@ class _MerchantDetails extends StatelessWidget {
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: appCoral,
+              color: appGold.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.storefront_rounded, color: appInk),
+            child: MerchantLogo(
+              name: merchant.name,
+              logoUrl: merchant.logoUrl,
+              size: 46,
+              backgroundColor: appCoral,
+              foregroundColor: appInk,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -607,12 +618,15 @@ class _MerchantChip extends StatelessWidget {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: selected ? appInk : appCoral,
+                color: selected ? appInk : appGold.withValues(alpha: 0.18),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(
-                Icons.storefront_rounded,
-                color: selected ? Colors.white : appInk,
+              child: MerchantLogo(
+                name: merchant.name,
+                logoUrl: merchant.logoUrl,
+                size: 42,
+                backgroundColor: selected ? appInk : appCoral,
+                foregroundColor: selected ? Colors.white : appInk,
               ),
             ),
             const SizedBox(width: 10),

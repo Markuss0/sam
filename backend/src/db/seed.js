@@ -8,6 +8,7 @@ const merchants = [
   {
     slug: 'kaffeeplatz',
     name: 'Kaffeeplatz',
+    logoUrl: imageUrl('1495474472287-4d71bcdd2085'),
     address: 'Neubaugasse 24',
     city: 'Wien',
     latitude: 48.2006,
@@ -40,6 +41,7 @@ const merchants = [
   {
     slug: 'marktbar',
     name: 'Marktbar',
+    logoUrl: imageUrl('1514933651103-005eec06c04b'),
     address: 'Kettenbrueckengasse 17',
     city: 'Wien',
     latitude: 48.1962,
@@ -63,6 +65,7 @@ const merchants = [
   {
     slug: 'baecker27',
     name: 'Baecker 27',
+    logoUrl: imageUrl('1509440159596-0249088772ff'),
     address: 'Landstrasser Hauptstrasse 27',
     city: 'Wien',
     latitude: 48.2038,
@@ -86,6 +89,7 @@ const merchants = [
   {
     slug: 'mur-kaffee',
     name: 'Mur Kaffee',
+    logoUrl: imageUrl('1501339847302-ac426a4a7cbb'),
     address: 'Lendplatz 12',
     city: 'Graz',
     latitude: 47.0731,
@@ -118,6 +122,7 @@ const merchants = [
   {
     slug: 'schlossberg-bistro',
     name: 'Schlossberg Bistro',
+    logoUrl: imageUrl('1546069901-ba9599a7e63c'),
     address: 'Sackstrasse 18',
     city: 'Graz',
     latitude: 47.0714,
@@ -141,6 +146,7 @@ const merchants = [
   {
     slug: 'thermen-baeckerei',
     name: 'Thermen Baeckerei',
+    logoUrl: imageUrl('1517433670267-08bbd4be890f'),
     address: 'Hauptplatz 7',
     city: 'Fuerstenfeld',
     latitude: 47.0514,
@@ -164,6 +170,7 @@ const merchants = [
   {
     slug: 'loipersdorf-snack',
     name: 'Loipersdorf Snack',
+    logoUrl: imageUrl('1505252585461-04db1eb84625'),
     address: 'Thermenstrasse 14',
     city: 'Fuerstenfeld',
     latitude: 47.0107,
@@ -195,6 +202,10 @@ const merchants = [
   },
 ];
 
+function imageUrl(photoId) {
+  return `https://images.unsplash.com/photo-${photoId}?auto=format&fit=crop&w=256&h=256&q=80`;
+}
+
 function weekdayHours(defaultOpen, defaultClose, overrides = {}) {
   return Array.from({ length: 7 }, (_, index) => {
     const dayOfWeek = index + 1;
@@ -213,17 +224,23 @@ function weekdayHours(defaultOpen, defaultClose, overrides = {}) {
 async function upsertMerchant(client, merchant) {
   const merchantResult = await client.query(
     `
-      INSERT INTO merchants (slug, name, active, opening_hours)
-      VALUES ($1, $2, true, $3::jsonb)
+      INSERT INTO merchants (slug, name, active, logo_url, opening_hours)
+      VALUES ($1, $2, true, $3, $4::jsonb)
       ON CONFLICT (slug)
       DO UPDATE SET
         name = EXCLUDED.name,
         active = true,
+        logo_url = EXCLUDED.logo_url,
         opening_hours = EXCLUDED.opening_hours,
         updated_at = now()
       RETURNING id
     `,
-    [merchant.slug, merchant.name, JSON.stringify(merchant.openingHours)],
+    [
+      merchant.slug,
+      merchant.name,
+      merchant.logoUrl ?? null,
+      JSON.stringify(merchant.openingHours),
+    ],
   );
   const merchantId = merchantResult.rows[0].id;
 

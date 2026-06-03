@@ -14,6 +14,7 @@ function merchantFromRow(row) {
     slug: row.slug,
     name: row.name,
     active: row.active,
+    logoUrl: row.logo_url,
     openingHours: row.opening_hours ?? [],
     location: row.location_id
       ? {
@@ -109,7 +110,7 @@ merchantsRouter.get('/', async (req, res, next) => {
   try {
     const result = await pool.query(`
       SELECT
-        m.id, m.slug, m.name, m.active, m.opening_hours,
+        m.id, m.slug, m.name, m.active, m.logo_url, m.opening_hours,
         ml.id AS location_id, ml.address, ml.city, ml.latitude, ml.longitude
       FROM merchants m
       LEFT JOIN LATERAL (
@@ -138,7 +139,7 @@ merchantsRouter.get('/', async (req, res, next) => {
 merchantsRouter.get('/:idOrSlug/products', async (req, res, next) => {
   try {
     const merchantResult = await pool.query(
-      'SELECT id, slug, name, opening_hours FROM merchants WHERE id::text = $1 OR slug = $1',
+      'SELECT id, slug, name, logo_url, opening_hours FROM merchants WHERE id::text = $1 OR slug = $1',
       [req.params.idOrSlug],
     );
     if (merchantResult.rowCount === 0) {
@@ -193,6 +194,7 @@ merchantsRouter.get('/:idOrSlug/products', async (req, res, next) => {
         id: merchant.id,
         slug: merchant.slug,
         name: merchant.name,
+        logoUrl: merchant.logo_url,
         openingHours: merchant.opening_hours ?? [],
       },
       products,

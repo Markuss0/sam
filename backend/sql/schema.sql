@@ -46,11 +46,13 @@ CREATE TABLE IF NOT EXISTS merchants (
   slug TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   active BOOLEAN NOT NULL DEFAULT true,
+  logo_url TEXT,
   opening_hours JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS logo_url TEXT;
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS opening_hours JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS merchant_locations (
