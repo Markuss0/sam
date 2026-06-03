@@ -208,11 +208,13 @@ CREATE TABLE IF NOT EXISTS receipts (
   raw_text TEXT NOT NULL,
   total NUMERIC(10, 2),
   scanned_at TIMESTAMPTZ,
+  merchant_selected_manually BOOLEAN NOT NULL DEFAULT false,
   duplicate_of UUID REFERENCES receipts(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE receipts ADD COLUMN IF NOT EXISTS ocr_hash TEXT;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS merchant_selected_manually BOOLEAN NOT NULL DEFAULT false;
 
 UPDATE receipts
 SET ocr_hash = encode(
@@ -234,8 +236,11 @@ CREATE TABLE IF NOT EXISTS receipt_items (
   quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
   unit_price NUMERIC(10, 2),
   total_price NUMERIC(10, 2),
+  user_edited BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE receipt_items ADD COLUMN IF NOT EXISTS user_edited BOOLEAN NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS stamp_cards_user_id_idx ON stamp_cards(user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS stamp_cards_one_active_card_idx

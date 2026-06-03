@@ -57,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             (_) => BillScannerScreen(
               ocrService: widget.appState.ocrService,
               receiptParserService: widget.appState.receiptParserService,
+              merchants: widget.appState.merchants,
             ),
       ),
     );

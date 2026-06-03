@@ -12,14 +12,18 @@ class ReceiptService {
     required List<StampCard> currentCards,
     required Receipt receipt,
   }) async {
-    final merchantSlug = _merchantSlugFromReceipt(receipt);
+    final merchantSlug =
+        receipt.merchantSlug ?? _merchantSlugFromReceipt(receipt);
     final response = await _apiClient.post(
       '/receipts',
       body: {
-        if (merchantSlug != null) 'merchantSlug': merchantSlug,
+        if (receipt.merchantId != null) 'merchantId': receipt.merchantId,
+        if (receipt.merchantId == null && merchantSlug != null)
+          'merchantSlug': merchantSlug,
+        if (receipt.merchantSelectedManually) 'merchantSelectedManually': true,
         if (receipt.billNumber != null) 'billNumber': receipt.billNumber,
         'rawText': receipt.rawText,
-        'total': receipt.total,
+        if (receipt.total != null) 'total': receipt.total,
         'scannedAt':
             (receipt.issuedAt ?? receipt.scannedAt).toUtc().toIso8601String(),
         'items':
@@ -30,6 +34,7 @@ class ReceiptService {
                     'quantity': item.quantity,
                     'unitPrice': item.unitPrice,
                     'totalPrice': item.totalPrice,
+                    if (item.userEdited) 'userEdited': true,
                   },
                 )
                 .toList(),
@@ -85,7 +90,8 @@ class ReceiptService {
   }
 
   String? _merchantSlugFromReceipt(Receipt receipt) {
-    final text = receipt.rawText.toLowerCase();
+    final text =
+        '${receipt.merchantName ?? ''}\n${receipt.rawText}'.toLowerCase();
     const hints = {
       'kaffeeplatz': ['kaffeeplatz'],
       'marktbar': ['marktbar'],

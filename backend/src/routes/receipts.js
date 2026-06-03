@@ -14,6 +14,7 @@ export const receiptsRouter = Router();
 const receiptSchema = z.object({
   merchantId: z.string().uuid().optional(),
   merchantSlug: z.string().min(1).optional(),
+  merchantSelectedManually: z.boolean().default(false),
   billNumber: z.string().min(1).optional(),
   rawText: z.string().min(1),
   total: z.number().nonnegative().optional(),
@@ -24,6 +25,7 @@ const receiptSchema = z.object({
       quantity: z.coerce.number().int().positive().default(1),
       unitPrice: z.coerce.number().nonnegative().optional(),
       totalPrice: z.coerce.number().nonnegative().optional(),
+      userEdited: z.boolean().default(false),
     }),
   ).default([]),
 });
@@ -69,10 +71,11 @@ receiptsRouter.post('/', async (req, res, next) => {
             bill_number,
             raw_text,
             total,
-            scanned_at
+            scanned_at,
+            merchant_selected_manually
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-          RETURNING id, receipt_hash, ocr_hash, bill_number, total, scanned_at, created_at
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          RETURNING id, receipt_hash, ocr_hash, bill_number, total, scanned_at, merchant_selected_manually, created_at
         `,
         [
           req.user.id,
@@ -83,6 +86,7 @@ receiptsRouter.post('/', async (req, res, next) => {
           body.rawText,
           body.total ?? null,
           body.scannedAt ?? null,
+          body.merchantSelectedManually,
         ],
       );
 
@@ -97,9 +101,15 @@ receiptsRouter.post('/', async (req, res, next) => {
         await client.query(
           `
             INSERT INTO receipt_items (
-              receipt_id, matched_product_id, name, quantity, unit_price, total_price
+              receipt_id,
+              matched_product_id,
+              name,
+              quantity,
+              unit_price,
+              total_price,
+              user_edited
             )
-            VALUES ($1, $2, $3, $4, $5, $6)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
           `,
           [
             receipt.id,
@@ -108,10 +118,11 @@ receiptsRouter.post('/', async (req, res, next) => {
             item.quantity,
             item.unitPrice ?? null,
             item.totalPrice ?? null,
+            item.userEdited,
           ],
         );
 
-        if (matchedProduct) {
+        if (matchedProduct && canAwardAutomaticStamp(body, item)) {
           const stampResult = await applyStamp({
             client,
             userId: req.user.id,
@@ -177,6 +188,10 @@ async function findMatchingProduct(client, merchantId, itemName) {
     [merchantId, normalizeName(itemName)],
   );
   return result.rows[0] ?? null;
+}
+
+function canAwardAutomaticStamp(body, item) {
+  return !body.merchantSelectedManually && !item.userEdited;
 }
 
 function buildReceiptHash({ userId, body, merchantId, ocrHash }) {

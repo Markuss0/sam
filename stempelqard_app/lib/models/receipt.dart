@@ -4,6 +4,10 @@ class Receipt {
     required this.rawText,
     required this.items,
     required this.scannedAt,
+    this.merchantId,
+    this.merchantSlug,
+    this.merchantName,
+    this.merchantSelectedManually = false,
     this.billNumber,
     this.issuedAt,
     this.total,
@@ -13,9 +17,42 @@ class Receipt {
   final String rawText;
   final List<ReceiptItem> items;
   final DateTime scannedAt;
+  final String? merchantId;
+  final String? merchantSlug;
+  final String? merchantName;
+  final bool merchantSelectedManually;
   final String? billNumber;
   final DateTime? issuedAt;
   final double? total;
+
+  Receipt copyWith({
+    String? id,
+    String? rawText,
+    List<ReceiptItem>? items,
+    DateTime? scannedAt,
+    String? merchantId,
+    String? merchantSlug,
+    String? merchantName,
+    bool? merchantSelectedManually,
+    String? billNumber,
+    DateTime? issuedAt,
+    double? total,
+  }) {
+    return Receipt(
+      id: id ?? this.id,
+      rawText: rawText ?? this.rawText,
+      items: items ?? this.items,
+      scannedAt: scannedAt ?? this.scannedAt,
+      merchantId: merchantId ?? this.merchantId,
+      merchantSlug: merchantSlug ?? this.merchantSlug,
+      merchantName: merchantName ?? this.merchantName,
+      merchantSelectedManually:
+          merchantSelectedManually ?? this.merchantSelectedManually,
+      billNumber: billNumber ?? this.billNumber,
+      issuedAt: issuedAt ?? this.issuedAt,
+      total: total ?? this.total,
+    );
+  }
 }
 
 class ReceiptItem {
@@ -24,10 +61,28 @@ class ReceiptItem {
     required this.quantity,
     required this.unitPrice,
     required this.totalPrice,
+    this.userEdited = false,
   });
 
   final String name;
   final int quantity;
   final double unitPrice;
   final double totalPrice;
+  final bool userEdited;
+
+  ReceiptItem copyWith({
+    String? name,
+    int? quantity,
+    double? unitPrice,
+    double? totalPrice,
+    bool? userEdited,
+  }) {
+    return ReceiptItem(
+      name: name ?? this.name,
+      quantity: quantity ?? this.quantity,
+      unitPrice: unitPrice ?? this.unitPrice,
+      totalPrice: totalPrice ?? this.totalPrice,
+      userEdited: userEdited ?? this.userEdited,
+    );
+  }
 }
