@@ -25,7 +25,9 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadUserLocation());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _loadUserLocation(moveMap: true),
+    );
   }
 
   @override
