@@ -1,7 +1,9 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/receipt.dart';
+import '../services/receipt_image_processor.dart';
 import '../services/ocr_service.dart';
 import '../services/receipt_parser_service.dart';
 import '../theme/app_theme.dart';
@@ -55,10 +57,15 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
       );
       final controller = CameraController(
         camera,
-        ResolutionPreset.high,
+        ResolutionPreset.max,
         enableAudio: false,
       );
       await controller.initialize();
+      try {
+        await controller.lockCaptureOrientation(DeviceOrientation.portraitUp);
+      } catch (_) {
+        // Capture orientation lock is best-effort; the image processor also normalizes.
+      }
       try {
         await controller.setFlashMode(FlashMode.off);
       } catch (_) {
@@ -154,8 +161,14 @@ class _BillScannerScreenState extends State<BillScannerScreen> {
   }
 
   Future<String> _scanWithCamera(CameraController controller) async {
+    final previewSize = MediaQuery.sizeOf(context);
     final picture = await controller.takePicture();
-    return widget.ocrService.recognizeBillImage(picture.path);
+    final ocrImagePath = await ReceiptImageProcessor.prepareForOcr(
+      imagePath: picture.path,
+      previewSize: previewSize,
+      cropToGuide: true,
+    );
+    return widget.ocrService.recognizeBillImage(ocrImagePath);
   }
 
   @override
@@ -358,14 +371,7 @@ class _ReceiptGuideOverlay extends StatelessWidget {
 class _ReceiptGuidePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final horizontalInset = (size.width * 0.10).clamp(24.0, 44.0).toDouble();
-    final guideWidth = size.width - horizontalInset * 2;
-    final guideHeight =
-        (guideWidth * 1.42)
-            .clamp(size.height * 0.46, size.height * 0.58)
-            .toDouble();
-    final top = size.height * 0.17;
-    final rect = Rect.fromLTWH(horizontalInset, top, guideWidth, guideHeight);
+    final rect = receiptGuideRectFor(size);
     final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(18));
 
     final borderPaint =
