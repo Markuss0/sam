@@ -71,9 +71,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       try {
         final result = await widget.appState.applyReceipt(receipt);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_receiptMessage(result.results.length))),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(_receiptMessage(result))));
         }
       } catch (error) {
         if (mounted) {
@@ -86,11 +86,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await widget.appState.startNfc();
   }
 
-  String _receiptMessage(int itemCount) {
-    if (itemCount == 1) {
+  String _receiptMessage(StampApplyResult result) {
+    final updatedCards =
+        result.results
+            .where((item) => item.card != null && item.addedStamps > 0)
+            .length;
+    if (updatedCards == 0) {
+      if (result.results.isNotEmpty) {
+        return result.results.first.message;
+      }
+      return 'Keine Stempel erkannt';
+    }
+    if (updatedCards == 1) {
       return '1 Karte aktualisiert';
     }
-    return '$itemCount Karten aktualisiert';
+    return '$updatedCards Karten aktualisiert';
   }
 
   Future<void> _redeemCard(StampCard card) async {

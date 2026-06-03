@@ -637,6 +637,14 @@ class _ReviewViewState extends State<_ReviewView> {
   }
 
   void _save() {
+    if (_receipt.items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Keine Artikel erkannt. Bitte erneut scannen.'),
+        ),
+      );
+      return;
+    }
     widget.onDone(_receipt);
   }
 
@@ -725,7 +733,10 @@ class _ReviewViewState extends State<_ReviewView> {
                     child: SizedBox(
                       height: 54,
                       child: FilledButton.icon(
-                        onPressed: needsMerchant ? null : _save,
+                        onPressed:
+                            needsMerchant || _receipt.items.isEmpty
+                                ? null
+                                : _save,
                         style: FilledButton.styleFrom(
                           backgroundColor: appInk,
                           foregroundColor: Colors.white,
