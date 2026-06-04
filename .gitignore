@@ -1,4 +1,5 @@
 /StempelQaRd/
 SAM_priority_todo.xlsx
-~$SAM_priority_todo.xlsx
+~$*.docx
+~$*.xlsx
 stempelqard_app/.env
