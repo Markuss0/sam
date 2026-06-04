@@ -111,6 +111,13 @@ class ReceiptService {
       'baecker27': ['baecker 27', 'baecker27', 'b\u00e4cker 27'],
       'mur-kaffee': ['mur kaffee', 'mur-kaffee'],
       'schlossberg-bistro': ['schlossberg bistro', 'schlossberg-bistro'],
+      'billa-theodor-koerner': [
+        'billa',
+        'theodor-koerner',
+        'theodor-k\u00f6rner',
+        'theodor koerner',
+        'theodor k\u00f6rner',
+      ],
       'thermen-baeckerei': ['thermen baeckerei', 'thermen-baeckerei'],
       'loipersdorf-snack': ['loipersdorf snack', 'loipersdorf-snack'],
     };

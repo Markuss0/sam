@@ -50,7 +50,7 @@ class ReceiptParserService {
   String? _parseBillNumber(List<String> lines) {
     final patterns = [
       RegExp(
-        r'\b(?:bon|beleg|rechnung|rechnungsnr|rechnungsnummer|receipt|bill)\s*(?:nr\.?|nummer|no\.?)?\s*[:#.-]?\s*([a-z0-9][a-z0-9/-]{1,})',
+        r'\b(?:bon|beleg|rechnung|rechnungsnr|rechnungsnummer|receipt|bill)\s*[-.:#]?\s*(?:nr\.?|nummer|no\.?)?\s*[:#.-]?\s*([a-z0-9][a-z0-9/-]{1,})',
         caseSensitive: false,
       ),
       RegExp(
@@ -312,7 +312,8 @@ class ReceiptParserService {
         _hasTotalKeyword(line) ||
         (_hasDate(line) && !hasPrice) ||
         _looksLikeBillNumberLine(line) ||
-        _isPaymentLine(line);
+        _isPaymentLine(line) ||
+        _isDiscountLine(line);
   }
 
   bool _isMetadataLine(String line) {
@@ -321,6 +322,10 @@ class ReceiptParserService {
 
   bool _isPaymentLine(String line) {
     return _paymentPattern.hasMatch(line);
+  }
+
+  bool _isDiscountLine(String line) {
+    return _discountPattern.hasMatch(line);
   }
 
   bool _hasDate(String line) {
@@ -342,6 +347,7 @@ class ReceiptParserService {
               RegExp(r'\b(?:eur|euro|mwst|ust|inkl)\b', caseSensitive: false),
               ' ',
             )
+            .replaceAll(RegExp(r'\s+[A-D]\s*$', caseSensitive: false), ' ')
             .replaceAll(RegExp(r'[*#;:]+'), ' ')
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
@@ -438,6 +444,10 @@ class ReceiptParserService {
   );
   static final _paymentPattern = RegExp(
     r'\b(bar|cash|karte|visa|mastercard|maestro|bankomat|gegeben|retour|wechselgeld)\b',
+    caseSensitive: false,
+  );
+  static final _discountPattern = RegExp(
+    r'\b(aktion|rabatt|coupon|gutschein|discount|abzug)\b',
     caseSensitive: false,
   );
   static final _metadataPattern = RegExp(

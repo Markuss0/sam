@@ -248,16 +248,34 @@ async function findMerchant(client, body) {
 }
 
 async function findMatchingProduct(client, merchantId, itemName) {
+  const normalizedItemName = normalizeName(itemName);
   const result = await client.query(
     `
+      WITH candidates AS (
+        SELECT
+          id,
+          slug,
+          name,
+          stamp_nfc_enabled,
+          stamp_receipts_enabled,
+          regexp_replace(lower(name), '[^a-z0-9]', '', 'g') AS normalized_name
+        FROM products
+        WHERE merchant_id = $1
+          AND active = true
+      )
       SELECT id, slug, name, stamp_nfc_enabled, stamp_receipts_enabled
-      FROM products
-      WHERE merchant_id = $1
-        AND active = true
-        AND regexp_replace(lower(name), '[^a-z0-9]', '', 'g') = $2
+      FROM candidates
+      WHERE normalized_name = $2
+        OR (
+          length(normalized_name) >= 4
+          AND $2 LIKE '%' || normalized_name || '%'
+        )
+      ORDER BY
+        CASE WHEN normalized_name = $2 THEN 0 ELSE 1 END,
+        length(normalized_name) DESC
       LIMIT 1
     `,
-    [merchantId, normalizeName(itemName)],
+    [merchantId, normalizedItemName],
   );
   return result.rows[0] ?? null;
 }

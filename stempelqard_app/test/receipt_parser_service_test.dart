@@ -51,6 +51,36 @@ Croissant 2 2.10 4.20
     expect(receipt.items[1].totalPrice, closeTo(4.20, 0.001));
   });
 
+  test('parses BILLA receipt item names without tax codes', () async {
+    final receipt = await ReceiptParserService().parseText('''
+BILLA
+Billa AG
+8010 Graz
+THEODOR KOERNER-STR. 122
+Datum: 03.06.2026 Zeit: 18:45
+Kellys Riffel Chips Bacon B 2.99
+EXTREM AKTION -1.50
+Pepsi Zero C 1.19
+PFANDARTIKEL D 0.25
+Summe EUR 12.41
+Filiale: 06809 Kassa: 2 Bon-Nr: 6445
+''');
+
+    expect(receipt.merchantName, 'Billa');
+    expect(receipt.billNumber, '6445');
+    expect(receipt.issuedAt?.year, 2026);
+    expect(receipt.issuedAt?.month, 6);
+    expect(receipt.issuedAt?.day, 3);
+    expect(receipt.issuedAt?.hour, 18);
+    expect(receipt.issuedAt?.minute, 45);
+    expect(receipt.total, closeTo(12.41, 0.001));
+    expect(receipt.items.map((item) => item.name), contains('Pepsi Zero'));
+    expect(
+      receipt.items.map((item) => item.name),
+      isNot(contains('Extrem Aktion -')),
+    );
+  });
+
   test('does not create fallback demo items', () async {
     final receipt = await ReceiptParserService().parseText('''
 Kaffeeplatz

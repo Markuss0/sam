@@ -150,6 +150,36 @@ const merchants = [
     ],
   },
   {
+    slug: 'billa-theodor-koerner',
+    name: 'BILLA Theodor-Koerner-Strasse',
+    logoUrl:
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/d/db/Billa-Logo.svg/320px-Billa-Logo.svg.png',
+    address: 'Theodor-Koerner-Strasse 122',
+    city: 'Graz',
+    latitude: 47.0919,
+    longitude: 15.4253,
+    stampNfcEnabled: false,
+    stampReceiptsEnabled: true,
+    openingHours: weekdayHours('07:15', '19:30', {
+      6: ['07:15', '18:00'],
+      7: null,
+    }),
+    products: [
+      {
+        slug: 'pepsi-zero',
+        name: 'Pepsi Zero',
+        stampGoal: 6,
+        stampNfcEnabled: false,
+        stampReceiptsEnabled: true,
+        reward: {
+          title: 'Gratis Pepsi Zero',
+          description:
+            'Nach 6 per Rechnung erkannten Pepsi Zero gibt es eine Pepsi Zero gratis.',
+        },
+      },
+    ],
+  },
+  {
     slug: 'thermen-baeckerei',
     name: 'Thermen Baeckerei',
     logoUrl: imageUrl('1517433670267-08bbd4be890f'),
