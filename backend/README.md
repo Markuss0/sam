@@ -9,9 +9,8 @@ Node.js + PostgreSQL backend for SAM.
 - Merchants, merchant locations, and products
 - Stamp cards and redeeming
 - Receipt storage and receipt item matching
-- NFC scan validation with:
-  - secure signed tag payloads
-  - temporary legacy `%` payload fallback for early testing
+- NFC scan validation with signed tag payloads or rotating codes, replay checks,
+  tag status checks, and scan limits
 - Postgres schema and seed data
 
 ## Setup
@@ -28,6 +27,12 @@ Create `.env` if it does not exist:
 ```powershell
 Copy-Item .env.example .env
 ```
+
+Replace the `JWT_SECRET` placeholder with a long random value before starting the
+backend. Keep `.env` local. The database scripts, public demo credentials, and
+seed data below are intended only for isolated development, never production.
+The scripts expect PostgreSQL 15 in its default Windows installation directory
+and initialize the development database with `trust` authentication.
 
 The default `.env` points to the isolated local dev database:
 
@@ -99,23 +104,26 @@ POST /receipts
 
 ## NFC Payloads
 
-Temporary demo tag payload:
+The current seed script creates demo tags using rotating codes. Example:
 
 ```text
-sam://stamp?tag=demo-kaffeeplatz-cappuccino&nonce=123
+sam://stamp?tag=demo-kaffeeplatz-cappuccino&code=demo-code-kaffeeplatz-cappuccino
 ```
 
-Legacy fallback payload:
+For signed tags, the server expects a nonce and HMAC-SHA256 signature generated
+with the server-side tag secret. Use `createSignedToken` in
+`src/services/nfcTags.js` to construct the current signature format, which binds
+the tag, merchant, station, product, reward and nonce. Its URI includes:
 
 ```text
-LOCkaffeeplatz%Cappuccino
+sam://stamp?tag=TAG_UID&nonce=RANDOM_NONCE&sig=SIGNATURE
 ```
 
-For production, set `signature_required = true` on `nfc_tags` and write tags like:
-
-```text
-sam://stamp?tag=TAG_UID&nonce=RANDOM_NONCE&sig=HMAC_SHA256(TAG_UID.NONCE)
-```
+Tag validation follows `token_mode` (`signed` or `rotating`); a bare tag ID or
+the early `LOC...%...` prototype payload is not accepted. The server retains
+compatibility with the original signed HMAC format. Production requires a
+separate tag-provisioning and token-rotation design; public seed codes are only
+for testing.
 
 The app should read the NFC payload and send it to:
 
@@ -125,6 +133,12 @@ Authorization: Bearer <token>
 Content-Type: application/json
 
 {
-  "payload": "sam://stamp?tag=demo-kaffeeplatz-cappuccino&nonce=123"
+  "payload": "sam://stamp?tag=demo-kaffeeplatz-cappuccino&code=demo-code-kaffeeplatz-cappuccino"
 }
 ```
+
+## Validation
+
+There is currently no `npm test` script. JavaScript syntax can be checked with
+`node --check src/app.js`. Run `npm audit --omit=dev` before deployment and review
+the [root README](../README.md) for the prototype's security limitations.

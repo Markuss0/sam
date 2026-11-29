@@ -3,3 +3,28 @@ SAM_priority_todo.xlsx
 ~$*.docx
 ~$*.xlsx
 stempelqard_app/.env
+
+# Local configuration, credentials and editor state
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.iml
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+**/google-services.json
+**/GoogleService-Info.plist
+**/*service-account*.json
+
+# Local output
+/tmp/
+/output/
+
+# Existing local design references from a third-party app
+/screenshots/photo_2026-05-28_*.jpg
+/screenshots/Screenshot 2026-05-28 131720.png
